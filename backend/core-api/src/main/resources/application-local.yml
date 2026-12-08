@@ -8,3 +8,4 @@ spring:
 logging:
   level:
     com.smartfactory: debug
+    com.smartfactory.core.ops.OutboxMapper: info   # 1초 주기 폴링 SQL 로그 억제

@@ -9,9 +9,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** PostgreSQL(tag_db) JPA 설정 - 기본(Primary) 영속성 유닛. */
 @Configuration
@@ -34,5 +36,16 @@ public class TagJpaConfig {
     public PlatformTransactionManager tagTransactionManager(
             @Qualifier("tagEntityManagerFactory") EntityManagerFactory emf) {
         return new JpaTransactionManager(emf);
+    }
+
+    @Bean
+    public JdbcClient tagJdbcClient(@Qualifier("tagDataSource") DataSource ds) {
+        return JdbcClient.create(ds);
+    }
+
+    @Bean
+    public TransactionTemplate tagTransactionTemplate(
+            @Qualifier("tagTransactionManager") PlatformTransactionManager tm) {
+        return new TransactionTemplate(tm);
     }
 }

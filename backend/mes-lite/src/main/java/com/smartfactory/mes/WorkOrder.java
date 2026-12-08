@@ -43,4 +43,18 @@ public class WorkOrder {
         this.planDate = planDate;
         this.status = Status.PLANNED;
     }
+
+    public boolean isClosed() {
+        return status == Status.COMPLETED || status == Status.CANCELED;
+    }
+
+    public void start() {
+        if (status == Status.PLANNED) {
+            status = Status.IN_PROGRESS;
+        }
+    }
+
+    public void complete() {
+        status = Status.COMPLETED;
+    }
 }

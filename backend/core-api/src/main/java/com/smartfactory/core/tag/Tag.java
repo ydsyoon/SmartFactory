@@ -43,4 +43,11 @@ public class Tag {
         this.tagType = tagType;
         this.status = Status.ACTIVE;
     }
+
+    public void changeBattery(Short battery) {
+        if (battery != null && (battery < 0 || battery > 100)) {
+            throw new IllegalArgumentException("배터리는 0~100: " + battery);
+        }
+        this.battery = battery;
+    }
 }

@@ -1,0 +1,113 @@
+package com.smartfactory.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+import com.smartfactory.common.message.TagReadEvent;
+import com.smartfactory.common.protocol.TagFrame;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.DelimiterBasedFrameDecoder;
+import java.math.BigDecimal;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpException;
+
+class TagFrameHandlerTest {
+
+    TagReadPublisher publisher;
+    EmbeddedChannel channel;
+
+    @BeforeEach
+    void setUp() {
+        publisher = mock(TagReadPublisher.class);
+        var props = new GatewayProperties(0, 3, 30, 1);
+        var handler = new TagFrameHandler(new DuplicateFilter(props), publisher,
+                new ReaderSessionRegistry(), new SimpleMeterRegistry());
+        channel = new EmbeddedChannel(
+                new DelimiterBasedFrameDecoder(TagFrame.MAX_FRAME_LEN, Unpooled.wrappedBuffer(new byte[] {TagFrame.ETX})),
+                handler);
+    }
+
+    @Test
+    void publishesValidFrameAndAcks() {
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001")));
+
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        verify(publisher).publish(any(TagReadEvent.class));
+    }
+
+    @Test
+    void splitAndMergedTcpSegmentsAreReassembled() {
+        byte[] a = frame("TAG0000000000001");
+        byte[] b = frame("TAG0000000000002");
+        byte[] merged = new byte[a.length + b.length];
+        System.arraycopy(a, 0, merged, 0, a.length);
+        System.arraycopy(b, 0, merged, a.length, b.length);
+
+        channel.writeInbound(Unpooled.wrappedBuffer(merged, 0, 20));
+        channel.writeInbound(Unpooled.wrappedBuffer(merged, 20, merged.length - 20));
+
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        verify(publisher, times(2)).publish(any(TagReadEvent.class));
+    }
+
+    @Test
+    void duplicateWithinWindowIsAckedButNotPublished() {
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001")));
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001")));
+
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        verify(publisher, times(1)).publish(any(TagReadEvent.class));
+    }
+
+    @Test
+    void malformedFrameIsNaked() {
+        channel.writeInbound(Unpooled.wrappedBuffer(new byte[] {TagFrame.STX, 'T', 'R', '1', TagFrame.ETX}));
+
+        assertThat(readReply()).isEqualTo(TagFrame.NAK);
+    }
+
+    @Test
+    void publishFailureIsNakedAndRetransmissionIsNotTreatedAsDuplicate() {
+        doThrow(new AmqpException("down")).doNothing().when(publisher).publish(any());
+
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001")));
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001")));
+
+        assertThat(readReply()).isEqualTo(TagFrame.NAK);
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        verify(publisher, times(2)).publish(any(TagReadEvent.class));
+    }
+
+    @Test
+    void heartbeatIsAcked() {
+        channel.writeInbound(Unpooled.wrappedBuffer(TagFrame.encodeHeartbeat("RD-01")));
+
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+    }
+
+    private byte readReply() {
+        ByteBuf out = channel.readOutbound();
+        assertThat(out).as("응답 없음").isNotNull();
+        try {
+            return out.readByte();
+        } finally {
+            out.release();
+        }
+    }
+
+    private static byte[] frame(String tagId) {
+        return TagFrame.encodeTagRead(new TagFrame.TagRead("RD-01", tagId, -60,
+                new BigDecimal("10.00"), new BigDecimal("5.00"), Instant.now()));
+    }
+}

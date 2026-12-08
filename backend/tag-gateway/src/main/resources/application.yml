@@ -14,9 +14,21 @@ app:
   gateway:
     tcp-port: 9000
     duplicate-window-seconds: 3
+    idle-timeout-seconds: 30
+    worker-threads: 8
+
+logging:
+  file:
+    name: logs/tag-gateway.log
+  structured:
+    format:
+      file: ecs
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always

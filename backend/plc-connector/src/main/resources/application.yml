@@ -12,11 +12,28 @@ spring:
 
 app:
   plc:
-    connection-string: modbus-tcp://localhost:5020
     poll-interval-ms: 1000
+    timeout-ms: 2000
+    equipments:
+      - { equip-id: EQ-BODY-01, host: localhost, port: 5020, unit-id: 1 }
+      - { equip-id: EQ-PAINT-01, host: localhost, port: 5020, unit-id: 2 }
+      - { equip-id: EQ-TRIM-01, host: localhost, port: 5020, unit-id: 3 }
+      - { equip-id: EQ-INSP-01, host: localhost, port: 5020, unit-id: 4 }
+
+logging:
+  file:
+    name: logs/plc-connector.log
+  structured:
+    format:
+      file: ecs
+  level:
+    org.apache.plc4x: warn
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always

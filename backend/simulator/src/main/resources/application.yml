@@ -3,12 +3,22 @@ spring:
     name: simulator
   main:
     web-application-type: none
+    keep-alive: true
 
 app:
   simulator:
-    gateway-host: localhost
-    gateway-port: 9000
+    gateway-host: ${GATEWAY_HOST:localhost}
+    gateway-port: ${GATEWAY_PORT:9000}
     modbus-slave-port: 5020
     reader-count: 4
-    vehicle-count: 10
+    vehicle-count: 5
     read-interval-ms: 1000
+    speed: 10            # m/s → 차량 1대가 약 42초에 라인 통과
+    vehicle-gap: 30
+    heartbeat-seconds: 10
+    alarm-probability: 0.3
+    bootstrap:
+      enabled: true
+      core-api-url: ${CORE_API_URL:http://localhost:8080}
+      username: admin
+      password: ${APP_ADMIN_PASSWORD:admin1234!}

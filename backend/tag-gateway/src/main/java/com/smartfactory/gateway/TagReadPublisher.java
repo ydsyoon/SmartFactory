@@ -1,0 +1,20 @@
+package com.smartfactory.gateway;
+
+import com.smartfactory.common.message.Queues;
+import com.smartfactory.common.message.TagReadEvent;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.stereotype.Component;
+
+@Component
+public class TagReadPublisher {
+
+    private final RabbitTemplate rabbitTemplate;
+
+    public TagReadPublisher(RabbitTemplate rabbitTemplate) {
+        this.rabbitTemplate = rabbitTemplate;
+    }
+
+    public void publish(TagReadEvent event) {
+        rabbitTemplate.convertAndSend(Queues.EXCHANGE, Queues.TAG_READ, event);
+    }
+}

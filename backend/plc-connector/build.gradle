@@ -6,4 +6,13 @@ dependencies {
     implementation libs.plc4x.api
     runtimeOnly libs.plc4x.modbus
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+
+    testImplementation libs.j2mod
+    testRuntimeOnly libs.plc4x.modbus
+}
+
+// j2mod 가 slf4j-reload4j 를 끌어와 Logback 과 충돌 → 제외
+configurations.configureEach {
+    exclude group: 'org.slf4j', module: 'slf4j-reload4j'
+    exclude group: 'ch.qos.reload4j', module: 'reload4j'
 }

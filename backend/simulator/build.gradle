@@ -1,7 +1,15 @@
 dependencies {
     implementation project(':common')
     implementation 'org.springframework.boot:spring-boot-starter'
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'
+    implementation 'org.springframework.boot:spring-boot-starter-jackson'
     implementation 'io.netty:netty-handler'
     implementation 'io.netty:netty-codec'
     implementation libs.j2mod
+}
+
+// j2mod 가 slf4j-reload4j 를 끌어와 Logback 과 충돌 → 제외
+configurations.configureEach {
+    exclude group: 'org.slf4j', module: 'slf4j-reload4j'
+    exclude group: 'ch.qos.reload4j', module: 'reload4j'
 }

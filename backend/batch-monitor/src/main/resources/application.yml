@@ -4,10 +4,6 @@ server:
 spring:
   application:
     name: batch-monitor
-  datasource:
-    url: jdbc:mariadb://${OPS_DB_HOST:localhost}:3307/ops_db
-    username: ${DB_USER:smart}
-    password: ${DB_PASSWORD:change_me}
   batch:
     job:
       enabled: false
@@ -17,8 +13,33 @@ spring:
     job-store-type: memory
 
 app:
+  datasource:
+    ops:
+      url: jdbc:mariadb://${OPS_DB_HOST:localhost}:3307/ops_db
+      username: ${DB_USER:smart}
+      password: ${DB_PASSWORD:change_me}
+      hikari:
+        pool-name: ops-pool
+        maximum-pool-size: 5
+    tag:
+      url: jdbc:postgresql://${TAG_DB_HOST:localhost}:5432/tag_db
+      username: ${DB_USER:smart}
+      password: ${DB_PASSWORD:change_me}
+      hikari:
+        pool-name: tag-pool
+        maximum-pool-size: 3
   inspection:
     daily-cron: "0 0 6 * * ?"
+    tag-silence-minutes: 10
+    low-battery: 20
+    if-fail-window: 24h
+
+logging:
+  file:
+    name: logs/batch-monitor.log
+  structured:
+    format:
+      file: ecs
 
 management:
   endpoints:

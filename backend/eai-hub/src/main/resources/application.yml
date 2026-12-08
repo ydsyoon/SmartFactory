@@ -16,9 +16,17 @@ spring:
 
 app:
   eai:
-    erp-endpoint: http://localhost:18080/mock/erp/results
+    erp-endpoint: ${ERP_ENDPOINT:http://localhost:8081/mock/erp/results}
+    erp-process-codes: INSP
     outbound-dir: ./data/eai/outbound
-    max-retry: 3
+    mock-erp-fail-rate: 0.0
+
+logging:
+  file:
+    name: logs/eai-hub.log
+  structured:
+    format:
+      file: ecs
 
 management:
   endpoints:
