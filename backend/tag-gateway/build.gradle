@@ -1,0 +1,10 @@
+dependencies {
+    implementation project(':common')
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-amqp'
+    implementation 'io.netty:netty-handler'
+    implementation 'io.netty:netty-codec'
+    implementation 'com.github.ben-manes.caffeine:caffeine'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+}

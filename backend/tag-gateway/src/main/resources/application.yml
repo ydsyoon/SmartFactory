@@ -1,0 +1,22 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: tag-gateway
+  rabbitmq:
+    host: ${MQ_HOST:localhost}
+    port: 5672
+    username: ${MQ_USER:smart}
+    password: ${MQ_PASSWORD:change_me}
+
+app:
+  gateway:
+    tcp-port: 9000
+    duplicate-window-seconds: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

@@ -1,0 +1,7 @@
+dependencies {
+    implementation project(':common')
+    implementation 'org.springframework.boot:spring-boot-starter'
+    implementation 'io.netty:netty-handler'
+    implementation 'io.netty:netty-codec'
+    implementation libs.j2mod
+}

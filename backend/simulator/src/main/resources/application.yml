@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: simulator
+  main:
+    web-application-type: none
+
+app:
+  simulator:
+    gateway-host: localhost
+    gateway-port: 9000
+    modbus-slave-port: 5020
+    reader-count: 4
+    vehicle-count: 10
+    read-interval-ms: 1000

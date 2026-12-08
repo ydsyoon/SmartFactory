@@ -1,0 +1,58 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+plugins {
+    alias(libs.plugins.spring.boot) apply false
+    alias(libs.plugins.dependency.management) apply false
+}
+
+def bootApps = ['tag-gateway', 'plc-connector', 'core-api', 'eai-hub', 'batch-monitor', 'simulator']
+
+subprojects {
+    group = 'com.smartfactory'
+    version = '0.0.1-SNAPSHOT'
+
+    apply plugin: 'java-library'
+    apply plugin: 'io.spring.dependency-management'
+    if (bootApps.contains(project.name)) {
+        apply plugin: 'org.springframework.boot'
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    dependencyManagement {
+        imports {
+            mavenBom SpringBootPlugin.BOM_COORDINATES
+        }
+    }
+
+    dependencies {
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+        testCompileOnly 'org.projectlombok:lombok'
+        testAnnotationProcessor 'org.projectlombok:lombok'
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs << '-parameters'
+    }
+
+    // Testcontainers 통합 테스트(@Tag("integration"))는 Docker 필요 → -Pintegration 지정 시에만 실행
+    tasks.named('test') {
+        useJUnitPlatform {
+            if (!project.hasProperty('integration')) {
+                excludeTags 'integration'
+            }
+        }
+    }
+}

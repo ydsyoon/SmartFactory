@@ -1,0 +1,10 @@
+rootProject.name = 'smartfactory'
+
+include 'common',
+        'tag-gateway',
+        'plc-connector',
+        'core-api',
+        'mes-lite',
+        'eai-hub',
+        'batch-monitor',
+        'simulator'

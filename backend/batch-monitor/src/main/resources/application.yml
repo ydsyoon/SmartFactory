@@ -1,0 +1,27 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: batch-monitor
+  datasource:
+    url: jdbc:mariadb://${OPS_DB_HOST:localhost}:3307/ops_db
+    username: ${DB_USER:smart}
+    password: ${DB_PASSWORD:change_me}
+  batch:
+    job:
+      enabled: false
+    jdbc:
+      initialize-schema: always
+  quartz:
+    job-store-type: memory
+
+app:
+  inspection:
+    daily-cron: "0 0 6 * * ?"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

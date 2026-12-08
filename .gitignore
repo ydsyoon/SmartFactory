@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+out/
+
+# 환경변수 / 비밀정보
+.env
+*.local.yml
+
+# 런타임 데이터
+data/
+logs/
+*.log
+
+# Unity
+unity-twin/[Ll]ibrary/
+unity-twin/[Tt]emp/
+unity-twin/[Oo]bj/
+unity-twin/[Bb]uild/
+unity-twin/[Ll]ogs/
+unity-twin/[Uu]ser[Ss]ettings/
+
+# OS
+Thumbs.db
+.DS_Store

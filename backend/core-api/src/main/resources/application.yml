@@ -1,0 +1,52 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: core-api
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc.time_zone: Asia/Seoul
+        default_batch_fetch_size: 100
+  rabbitmq:
+    host: ${MQ_HOST:localhost}
+    port: 5672
+    username: ${MQ_USER:smart}
+    password: ${MQ_PASSWORD:change_me}
+
+app:
+  datasource:
+    tag:
+      url: jdbc:postgresql://${TAG_DB_HOST:localhost}:5432/tag_db
+      username: ${DB_USER:smart}
+      password: ${DB_PASSWORD:change_me}
+      hikari:
+        pool-name: tag-pool
+        maximum-pool-size: 10
+    mes:
+      url: jdbc:mysql://${MES_DB_HOST:localhost}:3306/mes_db?serverTimezone=Asia/Seoul&allowPublicKeyRetrieval=true&useSSL=false
+      username: ${DB_USER:smart}
+      password: ${DB_PASSWORD:change_me}
+      hikari:
+        pool-name: mes-pool
+        maximum-pool-size: 10
+    ops:
+      url: jdbc:mariadb://${OPS_DB_HOST:localhost}:3307/ops_db
+      username: ${DB_USER:smart}
+      password: ${DB_PASSWORD:change_me}
+      hikari:
+        pool-name: ops-pool
+        maximum-pool-size: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized

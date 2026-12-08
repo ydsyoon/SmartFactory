@@ -1,0 +1,22 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: plc-connector
+  rabbitmq:
+    host: ${MQ_HOST:localhost}
+    port: 5672
+    username: ${MQ_USER:smart}
+    password: ${MQ_PASSWORD:change_me}
+
+app:
+  plc:
+    connection-string: modbus-tcp://localhost:5020
+    poll-interval-ms: 1000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
