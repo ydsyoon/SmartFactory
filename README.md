@@ -8,15 +8,16 @@
 ## 모듈
 | 모듈 | 역할 |
 |---|---|
-| `backend/common` | 이벤트 DTO, MQ 이름, 리더 전문 코덱 |
-| `backend/tag-gateway` | Netty TCP 서버: 리더 전문 수신, 중복 제거, MQ 발행 |
+| `backend/common` | 이벤트 DTO, MQ 이름, 리더/단말 전문 코덱(TR/HB/JD) |
+| `backend/tag-gateway` | Netty TCP 서버: 리더 전문·작업자 단말 검사 판정 수신, 중복 제거, MQ 발행 |
 | `backend/plc-connector` | PLC4X Modbus TCP 폴링 → 설비 상태 이벤트 |
-| `backend/core-api` | 태그·위치·공정 처리, REST(JWT), WebSocket, 웹 대시보드, Flyway(DB 3종) |
-| `backend/mes-lite` | 작업지시, 공정실적, 설비, 재고 (JPA/MySQL) |
+| `backend/core-api` | 태그·위치·공정·검사 판정 처리, REST(JWT), WebSocket, 웹 대시보드, Alertmanager webhook, Flyway(DB 3종) |
+| `backend/mes-lite` | 작업지시, 공정실적, 검사 NG·결함·수리·재검사, 재고·출고, KPI (JPA/MySQL) |
 | `backend/eai-hub` | Spring Integration: XML 파일 아카이브, ERP 송신(재시도/DLQ), Mock ERP |
-| `backend/batch-monitor` | Spring Batch + Quartz 일일 점검, 파티션 생성 |
-| `backend/simulator` | 리더(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동 시뮬레이션 |
-| `unity-twin` | Unity 3D 디지털트윈 C# 스크립트 뼈대(미검증) |
+| `backend/batch-monitor` | Spring Batch + Quartz 일일·주간 점검, 파티션 생성 |
+| `backend/simulator` | 리더·검사 단말(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동(NG 시 수리 우회) 시뮬레이션 |
+| `unity-twin` | Unity 3D 디지털트윈 C# 스크립트(구역, 차량, NG 강조, 알람 / 에디터 미검증) |
+| `infra` | Docker Compose, Prometheus 알람 규칙, Alertmanager, Grafana 대시보드 |
 
 ## 사전 설치
 - JDK 21 (Eclipse Temurin), Git, Docker Desktop(WSL2), DBeaver Community
@@ -27,7 +28,7 @@
 # 1. 환경변수 로드 (infra\.env 없으면 .env.example 복사 후 값 수정)
 . .\scripts\load-env.ps1
 
-# 2. 인프라 기동 (PostgreSQL, MySQL, MariaDB, RabbitMQ, Prometheus, Grafana)
+# 2. 인프라 기동 (PostgreSQL, MySQL, MariaDB, RabbitMQ, Prometheus, Alertmanager, Grafana)
 docker compose -f infra\docker-compose.yml --env-file infra\.env up -d
 
 # 3. 빌드 / 테스트
@@ -42,10 +43,12 @@ cd ..
 ```
 
 기동 후 확인
-- 웹 대시보드: http://localhost:8080/ (공장 맵, 설비, 알람 실시간 / 로그인 후 공정 실적)
+- 웹 대시보드: http://localhost:8080/ (공장 맵·수리 구역, 설비, 알람, 검사 판정 실시간 / 로그인 후 공정 실적, KPI)
 - Swagger: http://localhost:8080/swagger-ui.html (`POST /api/auth/token`으로 토큰 발급 후 Authorize)
 - Grafana: http://localhost:3000 → SmartFactory / SmartFactory Overview
-- 일일 점검 수동 실행: `Invoke-RestMethod -Method Post http://localhost:8082/api/inspections/run`
+- 점검 수동 실행: `Invoke-RestMethod -Method Post 'http://localhost:8082/api/inspections/run?type=DAILY'` (주간: `type=WEEKLY`)
+- Alertmanager: http://localhost:9093 (발생 알람은 core-api 알람 목록에 `PROMETHEUS`로 등록)
+- 시뮬레이터 검사 시나리오: `app.simulator.ng-probability`(기본 0.3), `terminal-id`(PDA-01), `judge-delay-ticks`, `repair-ticks`
 - ERP 장애 모의: `Invoke-RestMethod -Method Put 'http://localhost:8081/mock/erp/fail-rate?value=1.0'`
 
 계정: `admin`(ADMIN, OPERATOR) / `operator`(OPERATOR). 비밀번호와 JWT 서명키는 `infra\.env`의 `APP_ADMIN_PASSWORD`, `APP_OPERATOR_PASSWORD`, `JWT_SECRET`.
@@ -61,4 +64,4 @@ cd ..
 | simulator Modbus Slave | 5020 |
 | PostgreSQL / MySQL / MariaDB | 5432 / 3306 / 3307 |
 | RabbitMQ / 관리 콘솔 | 5672 / 15672 |
-| Prometheus / Grafana | 9090 / 3000 |
+| Prometheus / Alertmanager / Grafana | 9090 / 9093 / 3000 |

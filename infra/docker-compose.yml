@@ -80,6 +80,29 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: sf-alertmanager
+    environment:
+      ALERT_WEBHOOK_TOKEN: ${ALERT_WEBHOOK_TOKEN}
+    # 토큰을 설정 파일에 평문으로 두지 않고 기동 시 credentials_file 로 생성
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        mkdir -p /etc/alertmanager/secrets &&
+        printf '%s' "$$ALERT_WEBHOOK_TOKEN" > /etc/alertmanager/secrets/webhook-token &&
+        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

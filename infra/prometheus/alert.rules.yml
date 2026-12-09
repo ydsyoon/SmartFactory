@@ -1,0 +1,77 @@
+# Prometheus 알람 규칙. 발생/해소 시 Alertmanager → core-api webhook → ops.alarm + 대시보드 알람 패널.
+# severity: critical(즉시 대응, 운영매뉴얼 장애 대응 절차) / warning(근무시간 내 확인)
+groups:
+  - name: smartfactory-availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job="smartfactory"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} 메트릭 수집 실패 1분 이상 (프로세스 다운 의심)"
+      - alert: HikariPoolSaturated
+        expr: max by (application, pool) (hikaricp_connections_active / hikaricp_connections_max) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }} {{ $labels.pool }} 커넥션 풀 90% 초과 5분 지속"
+
+  - name: smartfactory-interface
+    rules:
+      - alert: GatewayNakRatioHigh
+        expr: |
+          sum(rate(sf_gateway_frames_total{result=~"nak|publish_error"}[5m]))
+            / clamp_min(sum(rate(sf_gateway_frames_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "태그 게이트웨이 NAK 비율 5% 초과 (전문 오류/MQ 발행 실패)"
+      - alert: RabbitMqBacklog
+        expr: sum(rabbitmq_queue_messages_ready) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ 대기 메시지 {{ $value }}건 (소비자 지연/중단 의심)"
+      - alert: ErpSendFailures
+        expr: increase(sf_eai_erp_total{result="fail"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "ERP 송신 실패 → DLQ 적재 (운영매뉴얼: DLQ 재처리 절차)"
+      - alert: PlcReadErrors
+        expr: sum by (equip) (increase(sf_plc_read_errors_total[5m])) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PLC {{ $labels.equip }} Modbus 읽기 오류 증가 (네트워크/설비 전원 확인)"
+
+  - name: smartfactory-quality
+    rules:
+      - alert: InspectionNgRateHigh
+        expr: |
+          sum(increase(sf_mes_inspections_total{result="NG"}[1h]))
+            / clamp_min(sum(increase(sf_mes_inspections_total{result=~"OK|NG"}[1h])), 1) > 0.2
+          and sum(increase(sf_mes_inspections_total{result=~"OK|NG"}[1h])) >= 10
+        labels:
+          severity: warning
+        annotations:
+          summary: "최근 1시간 검사 NG율 20% 초과 (공정 품질 이상 의심)"
+      - alert: InspectionJudgeRejected
+        expr: increase(sf_mes_inspections_total{result="REJECTED"}[15m]) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "작업자 단말 판정 거부 반복 (단말 시각/위치 인식 지연 확인)"
+      - alert: ProcessDwellTooLong
+        expr: |
+          histogram_quantile(0.95, sum by (le, process) (rate(sf_mes_process_dwell_seconds_bucket[30m]))) > 600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.process }} 공정 체류시간 p95 10분 초과 (병목)"
