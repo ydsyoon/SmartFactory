@@ -40,6 +40,35 @@ class TagFrameTest {
     }
 
     @Test
+    void judgementRoundTrip() {
+        var ng = new TagFrame.Judgement("PDA-01", "KMHXX00XXXX000001", "NG", "PNT01", Instant.parse("2026-12-08T01:02:03Z"));
+
+        byte[] frame = TagFrame.encodeJudgement(ng);
+
+        assertThat(frame.length).isLessThanOrEqualTo(TagFrame.MAX_FRAME_LEN);
+        TagFrame.Parsed parsed = TagFrame.decode(new String(frame, 0, frame.length - 1, StandardCharsets.US_ASCII));
+        assertThat(parsed.isJudgement()).isTrue();
+        assertThat(parsed.readerId()).isEqualTo("PDA-01");
+        assertThat(parsed.judgement()).isEqualTo(ng);
+
+        var ok = new TagFrame.Judgement("PDA-01", "KMHXX00XXXX000001", "OK", null, ng.judgedAt());
+        byte[] okFrame = TagFrame.encodeJudgement(ok);
+        assertThat(TagFrame.decode(new String(okFrame, 0, okFrame.length - 1, StandardCharsets.US_ASCII)).judgement())
+                .isEqualTo(ok);
+    }
+
+    @Test
+    void rejectsInvalidJudgement() {
+        String ts = "20261208100000";
+        assertThatThrownBy(() -> TagFrame.decode("\u0002JD" + "PDA-01    " + "KMHXX00XXXX000001" + "XX" + "      " + ts))
+                .hasMessageContaining("RESULT");
+        assertThatThrownBy(() -> TagFrame.decode("\u0002JD" + "PDA-01    " + "KMHXX00XXXX000001" + "NG" + "      " + ts))
+                .hasMessageContaining("DEFECT_CODE");
+        assertThatThrownBy(() -> TagFrame.decode("\u0002JD" + "PDA-01    " + "SHORTVIN         " + "OK" + "      " + ts))
+                .hasMessageContaining("VIN");
+    }
+
+    @Test
     void rejectsMalformedFrames() {
         assertThatThrownBy(() -> TagFrame.decode("TR0000")).hasMessageContaining("STX");
         assertThatThrownBy(() -> TagFrame.decode("\u0002XX")).hasMessageContaining("TYPE");

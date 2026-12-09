@@ -6,12 +6,15 @@ import com.smartfactory.core.ops.OutboxMapper;
 import com.smartfactory.mes.MesService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -48,6 +51,7 @@ public class LocationService {
     private final SimpMessagingTemplate messaging;
     private final JsonMapper json;
     private final Counter processed;
+    private final MeterRegistry registry;
 
     public LocationService(@Qualifier("tagJdbcClient") JdbcClient tagJdbc,
                            @Qualifier("tagTransactionTemplate") TransactionTemplate tagTx,
@@ -60,6 +64,7 @@ public class LocationService {
         this.outboxMapper = outboxMapper;
         this.messaging = messaging;
         this.json = json;
+        this.registry = registry;
         this.processed = Counter.builder("sf.core.tag.reads").description("처리한 태그 인식 이벤트 수").register(registry);
     }
 
@@ -67,6 +72,7 @@ public class LocationService {
         String zoneId = resolveZone(e);
         // MES/Outbox 처리 실패 시 tag 트랜잭션도 롤백되어 메시지 재처리 시 다시 시도된다.
         // MES 공정 전환은 멱등(같은 공정이면 무시)이라 tag 커밋 실패 후 재처리돼도 중복 실적이 생기지 않는다.
+        AtomicReference<ProcessCompletedEvent> done = new AtomicReference<>();
         ZoneChange change = tagTx.execute(status -> {
             ZoneChange c = saveLocation(e, zoneId);
             if (c != null) {
@@ -74,6 +80,7 @@ public class LocationService {
                         : zoneLocator.byId(c.toZone()).map(ZoneLocator.Zone::processCode).orElse(null);
                 Optional<ProcessCompletedEvent> completed = mesService.changeProcess(c.vin(), processCode, e.readAt());
                 completed.ifPresent(this::writeOutbox);
+                completed.ifPresent(done::set);
                 if (c.toZone() == null && mesService.activeWorkOrder(c.vin()).isEmpty()) {
                     releaseTag(e.tagId(), e.readAt());
                 }
@@ -81,6 +88,9 @@ public class LocationService {
             return c;
         });
         processed.increment();
+        if (done.get() != null) {
+            recordDwell(done.get());
+        }
         messaging.convertAndSend("/topic/locations",
                 new LocationMessage(e.tagId(), change == null ? currentVin(e.tagId()) : change.vin(),
                         e.x(), e.y(), zoneId, e.readAt()));
@@ -126,6 +136,18 @@ public class LocationService {
         tagJdbc.sql("UPDATE tag_vehicle_map SET unmapped_at = ? WHERE tag_id = ? AND unmapped_at IS NULL")
                 .params(Timestamp.from(at), tagId).update();
         log.info("작업 완료 차량 라인 이탈 → 태그 회수 tag={}", tagId);
+    }
+
+    /** 공정 체류시간(In→Out) 분포. Grafana 에서 공정별 p95 로 병목을 본다. */
+    private void recordDwell(ProcessCompletedEvent ev) {
+        Timer.builder("sf.mes.process.dwell")
+                .description("공정 체류시간 (In→Out)")
+                .tag("process", ev.processCode())
+                .publishPercentileHistogram()
+                .minimumExpectedValue(Duration.ofSeconds(1))
+                .maximumExpectedValue(Duration.ofHours(2))
+                .register(registry)
+                .record(Duration.between(ev.inTime(), ev.outTime()));
     }
 
     private void writeOutbox(ProcessCompletedEvent event) {

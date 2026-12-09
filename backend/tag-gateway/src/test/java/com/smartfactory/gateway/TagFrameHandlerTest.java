@@ -2,11 +2,13 @@ package com.smartfactory.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.smartfactory.common.message.InspectionJudgedEvent;
 import com.smartfactory.common.message.TagReadEvent;
 import com.smartfactory.common.protocol.TagFrame;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -87,6 +89,31 @@ class TagFrameHandlerTest {
         assertThat(readReply()).isEqualTo(TagFrame.NAK);
         assertThat(readReply()).isEqualTo(TagFrame.ACK);
         verify(publisher, times(2)).publish(any(TagReadEvent.class));
+    }
+
+    @Test
+    void judgementIsPublishedWithoutDuplicateFilter() {
+        byte[] jd = TagFrame.encodeJudgement(
+                new TagFrame.Judgement("PDA-01", "KMHXX00XXXX000001", "NG", "PNT01", Instant.now()));
+
+        channel.writeInbound(Unpooled.wrappedBuffer(jd));
+        channel.writeInbound(Unpooled.wrappedBuffer(jd));
+
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        verify(publisher, times(2)).publishJudgement(argThat((InspectionJudgedEvent e) ->
+                e.vin().equals("KMHXX00XXXX000001") && e.result().equals("NG") && e.defectCode().equals("PNT01")));
+        verify(publisher, times(0)).publish(any());
+    }
+
+    @Test
+    void judgementPublishFailureIsNaked() {
+        doThrow(new AmqpException("down")).when(publisher).publishJudgement(any());
+
+        channel.writeInbound(Unpooled.wrappedBuffer(TagFrame.encodeJudgement(
+                new TagFrame.Judgement("PDA-01", "KMHXX00XXXX000001", "OK", null, Instant.now()))));
+
+        assertThat(readReply()).isEqualTo(TagFrame.NAK);
     }
 
     @Test

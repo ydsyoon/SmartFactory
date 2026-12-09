@@ -23,25 +23,26 @@ public class DailyInspectionJobConfig {
 
     @Bean
     public Job dailyInspectionJob(JobRepository jobRepository, PlatformTransactionManager tx, InspectionService service) {
+        InspectionPeriod p = InspectionPeriod.DAILY;
         return new JobBuilder(JOB_NAME, jobRepository)
-                .start(step("silentTagStep", jobRepository, tx, service, (ctx) -> service.silentTags(ctx.runAt())))
-                .next(step("lowBatteryStep", jobRepository, tx, service, (ctx) -> service.lowBatteryTags()))
-                .next(step("interfaceFailStep", jobRepository, tx, service, (ctx) -> service.interfaceFailures(ctx.runAt())))
-                .next(step("partitionStep", jobRepository, tx, service, (ctx) -> service.ensureNextPartition(ctx.checkDate())))
+                .start(step("silentTagStep", p, jobRepository, tx, service, (ctx) -> service.silentTags(ctx.runAt())))
+                .next(step("lowBatteryStep", p, jobRepository, tx, service, (ctx) -> service.lowBatteryTags()))
+                .next(step("interfaceFailStep", p, jobRepository, tx, service, (ctx) -> service.interfaceFailures(ctx.runAt())))
+                .next(step("partitionStep", p, jobRepository, tx, service, (ctx) -> service.ensureNextPartition(ctx.checkDate())))
                 .build();
     }
 
-    private record Ctx(LocalDate checkDate, Instant runAt) {
+    record Ctx(LocalDate checkDate, Instant runAt) {
     }
 
-    private static Step step(String name, JobRepository repo, PlatformTransactionManager tx, InspectionService service,
-                             Function<Ctx, InspectionService.Result> check) {
+    static Step step(String name, InspectionPeriod period, JobRepository repo, PlatformTransactionManager tx,
+                     InspectionService service, Function<Ctx, InspectionService.Result> check) {
         return new StepBuilder(name, repo)
                 .tasklet((contribution, chunk) -> {
                     var params = chunk.getStepContext().getStepExecution().getJobParameters();
                     Ctx ctx = new Ctx(LocalDate.parse(params.getString(PARAM_CHECK_DATE)),
                             Instant.ofEpochMilli(params.getLong(PARAM_RUN_AT)));
-                    service.save(ctx.checkDate(), check.apply(ctx));
+                    service.save(ctx.checkDate(), period, check.apply(ctx));
                     return RepeatStatus.FINISHED;
                 }, tx)
                 .build();

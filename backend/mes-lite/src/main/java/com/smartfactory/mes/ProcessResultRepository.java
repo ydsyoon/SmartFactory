@@ -10,4 +10,8 @@ public interface ProcessResultRepository extends JpaRepository<ProcessResult, Lo
     Optional<ProcessResult> findFirstByWoNoAndOutTimeIsNullOrderByInTimeDesc(String woNo);
 
     List<ProcessResult> findByInTimeGreaterThanEqualAndInTimeLessThanOrderByInTime(Instant from, Instant to);
+
+    List<ProcessResult> findByOutTimeGreaterThanEqualAndOutTimeLessThanOrderByOutTime(Instant from, Instant to);
+
+    List<ProcessResult> findByVinAndProcessCodeAndOutTimeIsNotNullOrderByInTime(String vin, String processCode);
 }

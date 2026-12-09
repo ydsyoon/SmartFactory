@@ -10,12 +10,15 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface InspectionMapper {
 
-    record InspectionResult(Long id, LocalDate checkDate, String checkItem, String result, String detail,
-                            LocalDateTime createdAt) {
+    record InspectionResult(Long id, LocalDate checkDate, String period, String checkItem, String result,
+                            String detail, LocalDateTime createdAt) {
     }
 
+    /** @param period DAILY/WEEKLY, null 이면 전체 */
     @Select("""
-            SELECT id, check_date, check_item, result, detail, created_at FROM inspection_result
-            WHERE check_date = #{date} ORDER BY id""")
-    List<InspectionResult> findByDate(@Param("date") LocalDate date);
+            <script>
+            SELECT id, check_date, period, check_item, result, detail, created_at FROM inspection_result
+            WHERE check_date = #{date}<if test="period != null"> AND period = #{period}</if> ORDER BY id
+            </script>""")
+    List<InspectionResult> findByDate(@Param("date") LocalDate date, @Param("period") String period);
 }

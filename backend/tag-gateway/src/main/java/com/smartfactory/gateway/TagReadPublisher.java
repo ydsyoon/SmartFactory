@@ -1,5 +1,6 @@
 package com.smartfactory.gateway;
 
+import com.smartfactory.common.message.InspectionJudgedEvent;
 import com.smartfactory.common.message.Queues;
 import com.smartfactory.common.message.TagReadEvent;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -16,5 +17,9 @@ public class TagReadPublisher {
 
     public void publish(TagReadEvent event) {
         rabbitTemplate.convertAndSend(Queues.EXCHANGE, Queues.TAG_READ, event);
+    }
+
+    public void publishJudgement(InspectionJudgedEvent event) {
+        rabbitTemplate.convertAndSend(Queues.EXCHANGE, Queues.TERMINAL_JUDGE, event);
     }
 }

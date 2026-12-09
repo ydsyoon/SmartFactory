@@ -10,10 +10,12 @@ public final class Queues {
     public static final String TAG_READ = "sf.tag.read";
     public static final String EQUIPMENT_STATUS = "sf.equipment.status";
     public static final String PROCESS_COMPLETED = "sf.process.completed";
+    public static final String TERMINAL_JUDGE = "sf.terminal.judge";
 
     /** 소비자별 큐 */
     public static final String CORE_TAG_READ = "sf.core.tag-read";
     public static final String CORE_EQUIPMENT_STATUS = "sf.core.equipment-status";
+    public static final String CORE_TERMINAL_JUDGE = "sf.core.terminal-judge";
     public static final String EAI_PROCESS_COMPLETED = "sf.eai.process-completed";
     public static final String EAI_PROCESS_COMPLETED_DLQ = "sf.eai.process-completed.dlq";
 

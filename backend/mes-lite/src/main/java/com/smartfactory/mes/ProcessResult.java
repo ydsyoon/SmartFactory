@@ -50,4 +50,9 @@ public class ProcessResult {
         this.outTime = outTime;
         this.result = result;
     }
+
+    /** 진행 중(Out 전) 실적에 검사 판정을 기록한다. Out 시 이 판정이 최종 결과가 된다. */
+    public void judge(String result) {
+        this.result = result;
+    }
 }

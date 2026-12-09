@@ -8,6 +8,7 @@ import com.smartfactory.core.service.InterfaceService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -56,10 +57,12 @@ public class OpsController {
         audit.insert(user.getName(), "IF_RESEND", String.valueOf(ifId), http.getRemoteAddr());
     }
 
+    /** 점검 결과 조회. period=DAILY/WEEKLY (생략 시 전체) */
     @GetMapping("/api/inspections")
     public List<InspectionMapper.InspectionResult> inspections(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return inspections.findByDate(date == null ? LocalDate.now(ZoneId.of("Asia/Seoul")) : date);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @Pattern(regexp = "DAILY|WEEKLY") String period) {
+        return inspections.findByDate(date == null ? LocalDate.now(ZoneId.of("Asia/Seoul")) : date, period);
     }
 
     @GetMapping("/api/alarms")

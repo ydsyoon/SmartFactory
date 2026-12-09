@@ -55,8 +55,9 @@ public class ProcessCompletedHandler {
         }
     }
 
+    /** ERP 실적은 대상 공정의 OK(합격) 완료만 보낸다. NG 는 수리 후 재검사 OK 시 송신되고, XML 아카이브는 전부 남긴다. */
     public boolean isErpTarget(Envelope env) {
-        return props.erpProcessCodes().contains(env.event().processCode());
+        return props.erpProcessCodes().contains(env.event().processCode()) && "OK".equals(env.event().result());
     }
 
     /** MES 아카이브: XML 파일 출력 (같은 이벤트는 같은 파일명으로 덮어써 멱등). */

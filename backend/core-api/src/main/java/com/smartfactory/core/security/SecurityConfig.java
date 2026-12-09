@@ -7,6 +7,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
@@ -30,14 +31,30 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * JWT(HS256) 무상태 인증. POST /api/auth/token 으로 토큰을 발급받아 Authorization: Bearer 로 호출한다.
  * 운영 지표/헬스체크/API 문서/대시보드 정적 파일/WebSocket 은 공개한다.
+ * Alertmanager webhook 은 JWT 대신 고정 토큰으로 인증하므로 별도 필터 체인에서 처리한다.
  */
 @Configuration
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, AlertProperties.class})
 public class SecurityConfig {
 
     public static final String ROLES_CLAIM = "roles";
+    public static final String ALERT_WEBHOOK_PATH = "/api/alerts/webhook";
+
+    /** 고정 토큰 검증은 AlertWebhookController 가 수행한다 (Bearer 헤더가 JWT 디코더로 가지 않도록 분리). */
+    @Bean
+    @Order(1)
+    public SecurityFilterChain alertWebhookFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher(ALERT_WEBHOOK_PATH)
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, ALERT_WEBHOOK_PATH).permitAll()
+                        .anyRequest().denyAll())
+                .build();
+    }
 
     @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName(ROLES_CLAIM);
