@@ -49,6 +49,8 @@ app:
     operator-password: ${APP_OPERATOR_PASSWORD:operator1234!}
   outbox:
     relay-interval-ms: 1000
+  alert:
+    webhook-token: ${ALERT_WEBHOOK_TOKEN:local-dev-alert-webhook-token}
 
 logging:
   file:

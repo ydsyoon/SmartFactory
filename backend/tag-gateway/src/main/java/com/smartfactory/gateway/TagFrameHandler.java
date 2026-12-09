@@ -1,5 +1,6 @@
 package com.smartfactory.gateway;
 
+import com.smartfactory.common.message.InspectionJudgedEvent;
 import com.smartfactory.common.message.TagReadEvent;
 import com.smartfactory.common.protocol.TagFrame;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -65,6 +66,10 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
             reply(ctx, TagFrame.ACK, "heartbeat");
             return;
         }
+        if (parsed.isJudgement()) {
+            handleJudgement(ctx, parsed.judgement());
+            return;
+        }
 
         TagFrame.TagRead r = parsed.tagRead();
         if (duplicateFilter.isDuplicate(r.readerId(), r.tagId())) {
@@ -77,6 +82,20 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
             reply(ctx, TagFrame.ACK, "ok");
         } catch (RuntimeException e) {
             log.error("MQ 발행 실패 - 리더 재전송 요청(NAK): {}", e.getMessage());
+            reply(ctx, TagFrame.NAK, "publish_error");
+        }
+    }
+
+    /** 단말 판정은 작업자가 명시적으로 입력한 것이므로 중복 필터를 적용하지 않는다(core 에서 멱등 처리). */
+    private void handleJudgement(ChannelHandlerContext ctx, TagFrame.Judgement j) {
+        try {
+            publisher.publishJudgement(new InspectionJudgedEvent(j.terminalId(), j.vin(), j.result(), j.defectCode(),
+                    j.judgedAt()));
+            log.info("단말 판정 수신 terminal={} vin={} result={} defect={}", j.terminalId(), j.vin(), j.result(),
+                    j.defectCode());
+            reply(ctx, TagFrame.ACK, "judge");
+        } catch (RuntimeException e) {
+            log.error("판정 MQ 발행 실패 - 단말 재전송 요청(NAK): {}", e.getMessage());
             reply(ctx, TagFrame.NAK, "publish_error");
         }
     }

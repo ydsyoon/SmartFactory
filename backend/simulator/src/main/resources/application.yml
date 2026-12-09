@@ -17,6 +17,10 @@ app:
     vehicle-gap: 30
     heartbeat-seconds: 10
     alarm-probability: 0.3
+    ng-probability: 0.3  # 최초 검사 NG → 수리(Z-REPAIR) → 재검사
+    terminal-id: PDA-01
+    judge-delay-ticks: 3
+    repair-ticks: 5
     bootstrap:
       enabled: true
       core-api-url: ${CORE_API_URL:http://localhost:8080}

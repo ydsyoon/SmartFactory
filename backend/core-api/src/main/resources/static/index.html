@@ -16,6 +16,9 @@
         .ALARM { color: #c62828; font-weight: bold; }
         #status { font-size: 12px; color: #555; }
         #login input { width: 110px; }
+        .NG { color: #c62828; font-weight: bold; }
+        .OK { color: #2e7d32; }
+        #kpi { font-size: 13px; margin: 6px 0; }
     </style>
 </head>
 <body>
@@ -24,8 +27,8 @@
 
 <div class="row">
     <div class="card">
-        <h3>공장 맵 (BODY → PAINT → TRIM → INSP)</h3>
-        <canvas id="map" width="880" height="160"></canvas>
+        <h3>공장 맵 (BODY → PAINT → TRIM → INSP, NG 시 REPAIR 경유 재검사)</h3>
+        <canvas id="map" width="880" height="240"></canvas>
     </div>
 </div>
 
@@ -38,37 +41,45 @@
         <h3>알람 (실시간)</h3>
         <table id="alarms"><thead><tr><th>수준</th><th>발생원</th><th>내용</th></tr></thead><tbody></tbody></table>
     </div>
+    <div class="card">
+        <h3>검사 판정 (실시간)</h3>
+        <table id="inspections"><thead><tr><th>VIN</th><th>판정</th><th>결함</th><th>단말</th></tr></thead><tbody></tbody></table>
+    </div>
     <div class="card" id="login">
         <h3>REST 조회 (JWT)</h3>
         <input id="user" value="operator"> <input id="pass" type="password" placeholder="비밀번호">
         <button onclick="login()">로그인</button>
-        <div><button onclick="loadResults()">오늘 공정실적</button></div>
+        <div><button onclick="loadResults()">오늘 공정실적</button> <button onclick="loadKpi()">오늘 KPI</button></div>
+        <div id="kpi"></div>
         <table id="results"><thead><tr><th>VIN</th><th>공정</th><th>In</th><th>Out</th><th>결과</th></tr></thead><tbody></tbody></table>
     </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.1.1/bundles/stomp.umd.min.js"></script>
 <script>
-    const ZONES = [["BODY", 0, "#e3f2fd"], ["PAINT", 100, "#fff3e0"], ["TRIM", 200, "#e8f5e9"], ["INSP", 300, "#f3e5f5"]];
-    const SCALE = 2.1, OFFSET = 20;
+    // [이름, x0, y0, 폭, 높이(m), 색] - tag_db.zone 폴리곤과 동일 좌표
+    const ZONES = [["BODY", 0, 0, 100, 50, "#e3f2fd"], ["PAINT", 100, 0, 100, 50, "#fff3e0"],
+        ["TRIM", 200, 0, 100, 50, "#e8f5e9"], ["INSP", 300, 0, 100, 50, "#f3e5f5"], ["REPAIR", 300, 50, 100, 30, "#ffebee"]];
+    const SCALE = 2.1, Y_SCALE = SCALE * 1.2, OFFSET = 20;
     const vehicles = new Map();
+    const ngVins = new Set();
     const canvas = document.getElementById("map");
     const ctx = canvas.getContext("2d");
     let token = null;
 
     function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        for (const [name, x0, color] of ZONES) {
+        for (const [name, x0, y0, w, h, color] of ZONES) {
             ctx.fillStyle = color;
-            ctx.fillRect(OFFSET + x0 * SCALE, 20, 100 * SCALE, 50 * SCALE * 1.2);
+            ctx.fillRect(OFFSET + x0 * SCALE, 20 + y0 * Y_SCALE, w * SCALE, h * Y_SCALE);
             ctx.fillStyle = "#555";
-            ctx.fillText(name, OFFSET + x0 * SCALE + 4, 14);
+            ctx.fillText(name, OFFSET + x0 * SCALE + 4, y0 === 0 ? 14 : 20 + y0 * Y_SCALE + 14);
         }
         const now = Date.now();
         for (const [tagId, v] of vehicles) {
             if (now - v.seen > 15000) { vehicles.delete(tagId); continue; }
-            const px = OFFSET + v.x * SCALE, py = 20 + v.y * SCALE * 1.2;
-            ctx.fillStyle = v.vin ? "#1565c0" : "#9e9e9e";
+            const px = OFFSET + v.x * SCALE, py = 20 + v.y * Y_SCALE;
+            ctx.fillStyle = !v.vin ? "#9e9e9e" : ngVins.has(v.vin) ? "#c62828" : "#1565c0";
             ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = "#000";
             ctx.fillText((v.vin || tagId).slice(-6), px - 16, py + 18);
@@ -102,6 +113,11 @@
                 const e = JSON.parse(m.body);
                 upsertRow("equipments", e.equipId, [e.equipId, e.status, e.counter, e.collectedAt], e.status);
             });
+            client.subscribe("/topic/inspections", m => {
+                const e = JSON.parse(m.body);
+                if (e.result === "NG") ngVins.add(e.vin); else ngVins.delete(e.vin);
+                upsertRow("inspections", e.vin + e.judgedAt, [e.vin, e.result, e.defectCode, e.terminalId], e.result);
+            });
             client.subscribe("/topic/alarms", m => {
                 const e = JSON.parse(m.body);
                 upsertRow("alarms", e.alarmId || Date.now(), [e.level, e.source, e.message]);
@@ -127,6 +143,16 @@
         const rows = await (await fetch("/api/process-results", { headers: { Authorization: "Bearer " + token } })).json();
         document.querySelector("#results tbody").innerHTML = "";
         rows.forEach(r => upsertRow("results", r.id, [r.vin, r.processCode, r.inTime, r.outTime, r.result]));
+    }
+
+    async function loadKpi() {
+        if (!token) { alert("먼저 로그인하세요"); return; }
+        const q = await (await fetch("/api/kpi/quality", { headers: { Authorization: "Bearer " + token } })).json();
+        const dwell = await (await fetch("/api/kpi/dwell", { headers: { Authorization: "Bearer " + token } })).json();
+        const pct = v => (v * 100).toFixed(1) + "%";
+        document.getElementById("kpi").textContent =
+            `검사 ${q.inspected}건 · NG율 ${pct(q.ngRate)} · 직행률 ${pct(q.firstPassYield)} · 결함 ${q.defects}(수리 ${q.repaired}) | `
+            + dwell.map(d => `${d.processCode} p95 ${Math.round(d.p95Seconds)}s`).join(", ");
     }
 </script>
 </body>

@@ -18,7 +18,11 @@ public class VehicleFleet {
         final String woNo;
         final String model;
         volatile double x;
-        final double y;
+        volatile double y;
+        LineScenario.Stage stage = LineScenario.Stage.LINE;
+        int wait;
+        boolean inspected;
+        int ngCount;
 
         Vehicle(String tagId, String vin, String woNo, String model, double x, double y) {
             this.tagId = tagId;

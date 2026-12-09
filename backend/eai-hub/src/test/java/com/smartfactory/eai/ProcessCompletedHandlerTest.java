@@ -1,5 +1,6 @@
 package com.smartfactory.eai;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -110,6 +111,18 @@ class ProcessCompletedHandlerTest {
 
         server.verify();
         verify(logs).log(eq("ERP"), eq("ev-1"), anyString(), eq("FAIL"), eq(2), anyString());
+    }
+
+    @Test
+    void onlyOkInspectionIsErpTarget() {
+        ProcessCompletedHandler.Envelope ng = new ProcessCompletedHandler.Envelope(new ProcessCompletedEvent("ev-2",
+                "WO-1", "KMHXX00XXXX000001", "GV80", "INSP", Instant.now(), Instant.now(), "NG"), "{}", null);
+        ProcessCompletedHandler.Envelope trim = new ProcessCompletedHandler.Envelope(new ProcessCompletedEvent("ev-3",
+                "WO-1", "KMHXX00XXXX000001", "GV80", "TRIM", Instant.now(), Instant.now(), "OK"), "{}", null);
+
+        assertThat(handler.isErpTarget(env)).isTrue();
+        assertThat(handler.isErpTarget(ng)).isFalse();
+        assertThat(handler.isErpTarget(trim)).isFalse();
     }
 
     @Test

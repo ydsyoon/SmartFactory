@@ -28,6 +28,7 @@ public class AmqpConfig {
         DirectExchange dlx = new DirectExchange(Queues.DLX, true, false);
         Queue tagRead = QueueBuilder.durable(Queues.CORE_TAG_READ).build();
         Queue equipment = QueueBuilder.durable(Queues.CORE_EQUIPMENT_STATUS).build();
+        Queue judge = QueueBuilder.durable(Queues.CORE_TERMINAL_JUDGE).build();
         Queue eai = QueueBuilder.durable(Queues.EAI_PROCESS_COMPLETED)
                 .deadLetterExchange(Queues.DLX)
                 .deadLetterRoutingKey(Queues.EAI_PROCESS_COMPLETED_DLQ)
@@ -37,6 +38,7 @@ public class AmqpConfig {
         Binding b2 = BindingBuilder.bind(equipment).to(events).with(Queues.EQUIPMENT_STATUS);
         Binding b3 = BindingBuilder.bind(eai).to(events).with(Queues.PROCESS_COMPLETED);
         Binding b4 = BindingBuilder.bind(eaiDlq).to(dlx).with(Queues.EAI_PROCESS_COMPLETED_DLQ);
-        return new Declarables(events, dlx, tagRead, equipment, eai, eaiDlq, b1, b2, b3, b4);
+        Binding b5 = BindingBuilder.bind(judge).to(events).with(Queues.TERMINAL_JUDGE);
+        return new Declarables(events, dlx, tagRead, equipment, judge, eai, eaiDlq, b1, b2, b3, b4, b5);
     }
 }

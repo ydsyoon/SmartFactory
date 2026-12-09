@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class WorkOrder {
 
-    public enum Status { PLANNED, IN_PROGRESS, COMPLETED, CANCELED }
+    public enum Status { PLANNED, IN_PROGRESS, COMPLETED, SHIPPED, CANCELED }
 
     @Id
     @Column(name = "wo_no", length = 20)
@@ -45,7 +45,7 @@ public class WorkOrder {
     }
 
     public boolean isClosed() {
-        return status == Status.COMPLETED || status == Status.CANCELED;
+        return status == Status.COMPLETED || status == Status.SHIPPED || status == Status.CANCELED;
     }
 
     public void start() {
@@ -56,5 +56,12 @@ public class WorkOrder {
 
     public void complete() {
         status = Status.COMPLETED;
+    }
+
+    public void ship() {
+        if (status != Status.COMPLETED) {
+            throw new IllegalStateException("완료되지 않은 작업지시는 출고할 수 없음: " + woNo + " (" + status + ")");
+        }
+        status = Status.SHIPPED;
     }
 }

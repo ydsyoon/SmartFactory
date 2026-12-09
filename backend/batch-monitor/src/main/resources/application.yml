@@ -33,6 +33,13 @@ app:
     tag-silence-minutes: 10
     low-battery: 20
     if-fail-window: 24h
+    weekly:
+      cron: "0 0 7 ? * MON"
+      read-drop-rate: 0.3
+      battery-plan: 40
+      if-fail-rate: 0.05
+      unacked-alarm-days: 7
+      storage-warn-gb: 50
 
 logging:
   file:

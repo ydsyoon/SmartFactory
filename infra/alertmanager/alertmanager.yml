@@ -1,0 +1,23 @@
+# Alertmanager → core-api webhook. Bearer 토큰은 컨테이너 기동 시 ALERT_WEBHOOK_TOKEN 환경변수로 파일 생성 (docker-compose.yml)
+route:
+  receiver: core-api
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: core-api
+    webhook_configs:
+      - url: http://host.docker.internal:8080/api/alerts/webhook
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/secrets/webhook-token
+
+inhibit_rules:
+  # 서비스 다운 시 같은 인스턴스의 파생 경고는 억제
+  - source_matchers: [alertname="ServiceDown"]
+    target_matchers: [severity="warning"]
+    equal: [instance]

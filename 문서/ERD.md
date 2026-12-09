@@ -14,13 +14,13 @@ erDiagram
         varchar zone_id PK
         varchar process_code
         varchar name
-        jsonb polygon "좌표 다각형"
+        jsonb polygon "좌표 다각형, Z-REPAIR(300~400, 50~80) 포함"
     }
     reader {
         varchar reader_id PK
         varchar ip
         int port
-        varchar zone_id FK
+        varchar zone_id FK "RD-05 = Z-REPAIR"
         varchar status
     }
     tag {
@@ -63,18 +63,19 @@ erDiagram
     process_master ||--o{ process_result : ""
     work_order ||--o{ process_result : ""
     process_master ||--o{ equipment : ""
+    work_order ||--o{ defect : ""
     equipment ||--o{ equipment_status_log : ""
     work_order {
         varchar wo_no PK
         varchar vin UK
         varchar model
         date plan_date
-        varchar status "PLANNED/IN_PROGRESS/COMPLETED/CANCELED"
+        varchar status "PLANNED/IN_PROGRESS/COMPLETED/SHIPPED/CANCELED"
     }
     process_master {
         varchar process_code PK
         varchar name
-        int seq "BODY 10, PAINT 20, TRIM 30, INSP 40"
+        int seq "BODY 10, PAINT 20, TRIM 30, REPAIR 35, INSP 40"
         varchar line_id
     }
     process_result {
@@ -85,6 +86,17 @@ erDiagram
         datetime in_time
         datetime out_time
         varchar result "OK/NG"
+    }
+    defect {
+        bigint defect_id PK
+        varchar wo_no FK
+        varchar vin "ix (vin, status)"
+        varchar process_code "검출 공정(INSP)"
+        varchar defect_code
+        varchar terminal_id "판정 단말 또는 사용자"
+        varchar status "OPEN/REPAIRED"
+        datetime detected_at
+        datetime repaired_at
     }
     equipment {
         varchar equip_id PK
@@ -133,14 +145,15 @@ erDiagram
     inspection_result {
         bigint id PK
         date check_date
-        varchar check_item "SILENT_TAG/LOW_BATTERY/IF_FAIL/PARTITION"
+        varchar period "DAILY/WEEKLY"
+        varchar check_item "일일: SILENT_TAG/LOW_BATTERY/IF_FAIL/PARTITION, 주간: READ_TREND/BATTERY_PLAN/IF_FAIL_RATE/UNACKED_ALARM/STORAGE"
         varchar result "OK/WARN/FAIL"
         varchar detail
     }
     alarm {
         bigint alarm_id PK
         varchar level "INFO/WARN/CRITICAL"
-        varchar source
+        varchar source "equipId/batch-monitor/단말ID/PROMETHEUS"
         varchar message
         char ack_yn
         datetime created_at
