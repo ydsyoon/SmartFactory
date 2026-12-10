@@ -1,0 +1,19 @@
+{
+    "name": "SmartFactory.Twin.Editor",
+    "rootNamespace": "SmartFactory.Twin.Editor",
+    "references": [
+        "SmartFactory.Twin",
+        "SmartFactory.Twin.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
