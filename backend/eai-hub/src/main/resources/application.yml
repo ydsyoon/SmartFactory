@@ -7,12 +7,12 @@ spring:
   datasource:
     url: jdbc:mariadb://${OPS_DB_HOST:localhost}:3307/ops_db
     username: ${DB_USER:smart}
-    password: ${DB_PASSWORD:change_me}
+    password: ${DB_PASSWORD}
   rabbitmq:
     host: ${MQ_HOST:localhost}
     port: 5672
     username: ${MQ_USER:smart}
-    password: ${MQ_PASSWORD:change_me}
+    password: ${MQ_PASSWORD}
 
 app:
   eai:
@@ -20,7 +20,7 @@ app:
     erp-process-codes: INSP
     outbound-dir: ./data/eai/outbound
     mock-erp-fail-rate: 0.0
-    inbound-api-key: ${EAI_INBOUND_KEY:local-dev-eai-inbound-key}
+    inbound-api-key: ${EAI_INBOUND_KEY}
     inbound-url: ${EAI_INBOUND_URL:http://localhost:8081/eai/inbound/work-orders}
 
 logging:

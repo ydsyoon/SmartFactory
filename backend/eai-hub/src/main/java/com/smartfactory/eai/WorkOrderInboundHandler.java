@@ -2,6 +2,7 @@ package com.smartfactory.eai;
 
 import com.smartfactory.common.message.Queues;
 import com.smartfactory.common.message.WorkOrderReceivedEvent;
+import com.smartfactory.common.security.Secrets;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +52,7 @@ public class WorkOrderInboundHandler {
         this.logs = logs;
         this.props = props;
         this.meterRegistry = meterRegistry;
+        Secrets.require("app.eai.inbound-api-key(EAI_INBOUND_KEY)", props.inboundApiKey(), 16);
     }
 
     public Result receive(String apiKey, String xml) {

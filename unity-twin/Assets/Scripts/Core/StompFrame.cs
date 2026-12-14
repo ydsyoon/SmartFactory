@@ -22,13 +22,21 @@ namespace SmartFactory.Twin.Core
 
         public string Header(string name) => Headers.TryGetValue(name, out var v) ? v : null;
 
-        public static string Connect(string host, string heartBeat = "0,0") =>
-            Encode("CONNECT", new[]
+        /// <param name="bearerToken">있으면 Authorization: Bearer 헤더로 보낸다 (core-api 가 CONNECT 에서 JWT 를 검증).</param>
+        public static string Connect(string host, string heartBeat = "0,0", string bearerToken = null)
+        {
+            var headers = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>("accept-version", "1.2"),
                 new KeyValuePair<string, string>("host", host),
                 new KeyValuePair<string, string>("heart-beat", heartBeat),
-            });
+            };
+            if (!string.IsNullOrEmpty(bearerToken))
+            {
+                headers.Add(new KeyValuePair<string, string>("Authorization", "Bearer " + bearerToken));
+            }
+            return Encode("CONNECT", headers);
+        }
 
         public static string Subscribe(string id, string destination) =>
             Encode("SUBSCRIBE", new[]

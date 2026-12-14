@@ -47,9 +47,19 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  */
 @org.junit.jupiter.api.Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "app.outbox.relay-interval-ms=200")
+        properties = {"app.outbox.relay-interval-ms=200",
+                "app.security.jwt-secret=" + CoreFlowIntegrationTest.JWT_SECRET,
+                "app.security.admin-password=" + CoreFlowIntegrationTest.ADMIN_PASSWORD,
+                "app.security.operator-password=" + CoreFlowIntegrationTest.OPERATOR_PASSWORD,
+                "app.alert.webhook-token=" + CoreFlowIntegrationTest.WEBHOOK_TOKEN})
 @Testcontainers(disabledWithoutDocker = true)
 class CoreFlowIntegrationTest {
+
+    // 테스트 전용 자격 증명 (운영 설정에는 기본값이 없으므로 테스트에서 직접 주입)
+    static final String JWT_SECRET = "integration-test-jwt-secret-0123456789abcdef";
+    static final String ADMIN_PASSWORD = "it-Admin-Passw0rd!";
+    static final String OPERATOR_PASSWORD = "it-Operator-Passw0rd!";
+    static final String WEBHOOK_TOKEN = "integration-test-webhook-token";
 
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
@@ -125,7 +135,7 @@ class CoreFlowIntegrationTest {
                 .body(Map.of("username", "admin", "password", "wrong")).retrieve().toBodilessEntity()
                 .getStatusCode().value()).isEqualTo(401);
 
-        String operator = token("operator", "operator1234!");
+        String operator = token("operator", OPERATOR_PASSWORD);
         assertThat(http.post().uri("/api/tags").header("Authorization", "Bearer " + operator)
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("tagId", "TAG-X", "tagType", "UWB"))
                 .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(403);
@@ -136,7 +146,7 @@ class CoreFlowIntegrationTest {
 
     @Test
     void tagReadsDriveProcessResultsAndOutbox() {
-        String admin = "Bearer " + token("admin", "admin1234!");
+        String admin = "Bearer " + token("admin", ADMIN_PASSWORD);
         assertThat(post(admin, "/api/work-orders",
                 Map.of("woNo", WO, "vin", VIN, "model", "GV80", "planDate", LocalDate.now().toString()))).isEqualTo(201);
         assertThat(post(admin, "/api/tags", Map.of("tagId", TAG, "tagType", "UWB", "battery", 80))).isEqualTo(201);
@@ -175,7 +185,7 @@ class CoreFlowIntegrationTest {
         String vin = "KMHNG00XXXX000002";
         String tag = "TAG0000000000002";
         String wo = "WO-IT-0002";
-        String admin = "Bearer " + token("admin", "admin1234!");
+        String admin = "Bearer " + token("admin", ADMIN_PASSWORD);
         assertThat(post(admin, "/api/work-orders",
                 Map.of("woNo", wo, "vin", vin, "model", "IONIQ9", "planDate", LocalDate.now().toString()))).isEqualTo(201);
         assertThat(post(admin, "/api/tags", Map.of("tagId", tag, "tagType", "UWB", "battery", 80))).isEqualTo(201);
@@ -246,7 +256,7 @@ class CoreFlowIntegrationTest {
                 "labels", Map.of("alertname", "GatewayNakRatioHigh", "severity", "critical"),
                 "annotations", Map.of("summary", "NAK 비율 5% 초과"))));
         assertThat(post("Bearer wrong-token", "/api/alerts/webhook", payload)).isEqualTo(401);
-        assertThat(post("Bearer local-dev-alert-webhook-token", "/api/alerts/webhook", payload)).isEqualTo(200);
+        assertThat(post("Bearer " + WEBHOOK_TOKEN, "/api/alerts/webhook", payload)).isEqualTo(200);
 
         List<AlarmMapper.Alarm> recent = alarms.findRecent("N", 10);
         assertThat(recent).anySatisfy(a -> {

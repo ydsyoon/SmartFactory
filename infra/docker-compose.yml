@@ -1,16 +1,20 @@
 name: smartfactory
 
+# 보안: 모든 포트는 기본적으로 127.0.0.1(로컬 호스트)에만 바인딩한다. DB/MQ/모니터링 UI 는 외부에 노출하지 않는다.
+#       다른 PC(예: Unity 트윈 PC)에서 접근해야 하면 .env 의 SF_BIND_ADDR 를 지정하고 방화벽으로 접근 대상을 제한한다.
+# 자격 증명은 기본값이 없으며 .env 에 없으면 compose 가 즉시 실패한다 (scripts\init-env.ps1 로 생성).
+
 services:
   postgres:
     image: postgres:16
     container_name: sf-postgres
     environment:
       POSTGRES_DB: tag_db
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: ${DB_USER:?DB_USER 를 .env 에 설정하세요}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 를 .env 에 설정하세요 (scripts\init-env.ps1)}
       TZ: Asia/Seoul
     ports:
-      - "5432:5432"
+      - "${SF_BIND_ADDR:-127.0.0.1}:5432:5432"
     volumes:
       - pg-data:/var/lib/postgresql/data
     healthcheck:
@@ -25,11 +29,11 @@ services:
       MYSQL_DATABASE: mes_db
       MYSQL_USER: ${DB_USER}
       MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD 를 .env 에 설정하세요}
       TZ: Asia/Seoul
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     ports:
-      - "3306:3306"
+      - "${SF_BIND_ADDR:-127.0.0.1}:3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
@@ -44,11 +48,11 @@ services:
       MARIADB_DATABASE: ops_db
       MARIADB_USER: ${DB_USER}
       MARIADB_PASSWORD: ${DB_PASSWORD}
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD 를 .env 에 설정하세요}
       TZ: Asia/Seoul
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     ports:
-      - "3307:3306"
+      - "${SF_BIND_ADDR:-127.0.0.1}:3307:3306"
     volumes:
       - maria-data:/var/lib/mysql
     healthcheck:
@@ -61,11 +65,11 @@ services:
     container_name: sf-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${MQ_USER}
-      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD}
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD:?MQ_PASSWORD 를 .env 에 설정하세요}
       TZ: Asia/Seoul
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "${SF_BIND_ADDR:-127.0.0.1}:5672:5672"
+      - "${SF_BIND_ADDR:-127.0.0.1}:15672:15672"
     volumes:
       - mq-data:/var/lib/rabbitmq
     healthcheck:
@@ -77,7 +81,7 @@ services:
     image: prom/prometheus:latest
     container_name: sf-prometheus
     ports:
-      - "9090:9090"
+      - "${SF_BIND_ADDR:-127.0.0.1}:9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
@@ -90,7 +94,7 @@ services:
     image: prom/alertmanager:latest
     container_name: sf-alertmanager
     environment:
-      ALERT_WEBHOOK_TOKEN: ${ALERT_WEBHOOK_TOKEN:-local-dev-alert-webhook-token}
+      ALERT_WEBHOOK_TOKEN: ${ALERT_WEBHOOK_TOKEN:?ALERT_WEBHOOK_TOKEN 을 .env 에 설정하세요 (core-api 와 동일 값)}
     # 토큰을 설정 파일에 평문으로 두지 않고 기동 시 credentials_file 로 생성
     entrypoint:
       - /bin/sh
@@ -100,7 +104,7 @@ services:
         printf '%s' "$$ALERT_WEBHOOK_TOKEN" > /etc/alertmanager/secrets/webhook-token &&
         exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
     ports:
-      - "9093:9093"
+      - "${SF_BIND_ADDR:-127.0.0.1}:9093:9093"
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     extra_hosts:
@@ -111,10 +115,10 @@ services:
     container_name: sf-grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?GRAFANA_PASSWORD 를 .env 에 설정하세요}
       TZ: Asia/Seoul
     ports:
-      - "3000:3000"
+      - "${SF_BIND_ADDR:-127.0.0.1}:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro

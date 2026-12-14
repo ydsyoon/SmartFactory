@@ -25,7 +25,7 @@ import org.springframework.amqp.core.AmqpTemplate;
 /** ERP 인바운드: 인증, XML 검증(XXE 차단 포함), IN 이력, MQ 발행 */
 class WorkOrderInboundHandlerTest {
 
-    static final String KEY = "test-key";
+    static final String KEY = "test-inbound-key-0123";
     static final String XML = """
             <?xml version="1.0" encoding="UTF-8"?>
             <WorkOrder>

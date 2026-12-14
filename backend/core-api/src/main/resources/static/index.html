@@ -23,7 +23,7 @@
 </head>
 <body>
 <h1>스마트태그 차량 위치 / 설비 모니터링</h1>
-<div id="status">WebSocket 연결 중...</div>
+<div id="status">로그인하면 실시간(WebSocket) 수신을 시작합니다.</div>
 
 <div class="row">
     <div class="card">
@@ -100,9 +100,12 @@
         });
     }
 
+    // STOMP CONNECT 는 JWT 로 인증한다(서버 app.websocket.require-auth). 로그인 후 토큰을 실어 연결한다.
     const client = new StompJs.Client({
         brokerURL: (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws",
         reconnectDelay: 3000,
+        beforeConnect: () => { client.connectHeaders = token ? { Authorization: "Bearer " + token } : {}; },
+        onStompError: f => document.getElementById("status").textContent = "WebSocket 인증 실패: " + (f.headers.message || ""),
         onConnect: () => {
             document.getElementById("status").textContent = "WebSocket 연결됨";
             client.subscribe("/topic/locations", m => {
@@ -123,9 +126,10 @@
                 upsertRow("alarms", e.alarmId || Date.now(), [e.level, e.source, e.message]);
             });
         },
-        onWebSocketClose: () => document.getElementById("status").textContent = "WebSocket 재연결 중..."
+        onWebSocketClose: () => {
+            if (token) document.getElementById("status").textContent = "WebSocket 재연결 중...";
+        }
     });
-    client.activate();
 
     async function login() {
         const res = await fetch("/api/auth/token", {
@@ -134,6 +138,9 @@
         });
         if (!res.ok) { alert("로그인 실패"); return; }
         token = (await res.json()).accessToken;
+        if (client.active) await client.deactivate();
+        document.getElementById("status").textContent = "WebSocket 연결 중...";
+        client.activate();
         const eq = await (await fetch("/api/equipments/status", { headers: { Authorization: "Bearer " + token } })).json();
         eq.forEach(e => upsertRow("equipments", e.equipId, [e.equipId, e.status, "", ""], e.status));
     }

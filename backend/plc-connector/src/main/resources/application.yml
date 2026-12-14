@@ -8,7 +8,7 @@ spring:
     host: ${MQ_HOST:localhost}
     port: 5672
     username: ${MQ_USER:smart}
-    password: ${MQ_PASSWORD:change_me}
+    password: ${MQ_PASSWORD}
 
 app:
   plc:

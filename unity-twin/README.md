@@ -6,7 +6,8 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 > **검증 범위** (Unity 2022.3.62f3, Windows)
 > - 배치 모드로 프로젝트를 임포트했고 Core·Runtime·Editor 어셈블리가 오류 없이 컴파일됐습니다. NativeWebSocket 패키지도 정상적으로 받아졌습니다.
 > - `TwinBuild.BuildWindows`로 Windows 플레이어를 빌드했습니다. 실행 파일을 데모 모드로 실행해 공장 맵, 차량, 설비 램프, 알람, HUD(한글)가 표시되는 것을 확인했습니다. 플레이어 로그에 예외는 없었습니다.
-> - Unity 비의존 로직(Core)은 xUnit 34개 테스트로 검증했습니다.
+> - Unity 비의존 로직(Core)은 xUnit 35개 테스트로 검증했습니다.
+> - STOMP CONNECT에 JWT를 싣는 인증 연결(아래 "인증")은 Core 단위 테스트와 웹 대시보드로 확인했고, Unity 플레이어로는 아직 다시 실행해 보지 않았습니다.
 > - 실시간 모드: Windows 플레이어를 `-twinMode live`로 실행해 core-api STOMP에 연결(HUD `LIVE`)했습니다. `/topic/locations·equipments·inspections·alarms` 수신 누계가 플레이어 로그에 10초마다 남고, 차량 이동, NG → 수리, 설비 알람, REST 로그인·KPI가 표시되는 것을 확인했습니다.
 > - WebGL 빌드와 Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
 
@@ -25,7 +26,7 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
    `Packages/manifest.json`에 NativeWebSocket(`https://github.com/endel/NativeWebSocket.git#upm`)이 들어 있어 자동으로 받습니다.
 2. 아무 씬에서나 **Play** 를 누르면 `TwinBootstrap`이 `FactoryTwin` 오브젝트를 자동으로 만듭니다.
    빌드용 씬이 필요하면 메뉴 **SmartFactory > Create Twin Scene** 을 실행합니다. `Assets/Scenes/FactoryTwin.unity`가 만들어지고 Build Settings 첫 번째 씬으로 등록됩니다.
-3. 실시간 연동은 루트에서 `docker compose up -d`와 core-api를 실행한 뒤, HUD가 `LIVE`인지 확인합니다. 데이터는 시뮬레이터, 대시보드 등으로 발생시킵니다.
+3. 실시간 연동은 루트 README의 실행 순서대로 인프라와 core-api를 실행하고 HUD에서 로그인한 뒤(아래 "인증"), HUD가 `LIVE`인지 확인합니다. 데이터는 시뮬레이터, 대시보드 등으로 발생시킵니다.
 
 ### 데이터 소스 모드
 | 모드 | 동작 |
@@ -39,6 +40,12 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 FactoryTwin.exe -twinServer ws://192.168.0.10:8080/ws -twinMode auto -twinUser operator -twinPassword ****
 ```
 `-twinPassword`를 주면 시작할 때 자동으로 로그인합니다.
+
+### 인증
+core-api의 WebSocket(STOMP)은 기본적으로 JWT를 요구합니다(`WS_REQUIRE_AUTH=true`). 트윈은 STOMP CONNECT 프레임의 `Authorization: Bearer <JWT>` 헤더로 토큰을 보냅니다.
+- 로그인 전에는 STOMP 연결이 거부되므로 Auto 모드에서는 데모로 동작합니다. `-twinPassword` 또는 HUD로 로그인하면 바로 재연결해 `LIVE`로 바뀝니다.
+- 토큰이 만료되면 HUD에서 다시 로그인합니다.
+- 로컬 시연에서 인증 없이 연결하려면 core-api를 `WS_REQUIRE_AUTH=false`로 실행합니다(운영 환경에서는 사용 금지).
 
 ### 조작
 | 입력 | 동작 |
