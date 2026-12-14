@@ -3,10 +3,11 @@
 core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차량 위치, 검사 NG 차량, 설비 상태, 알람을 3D 공장 맵에 실시간으로 표시합니다.
 씬이나 프리팹 없이 공장 전체를 코드로 생성하므로, 프로젝트를 열고 **Play** 만 누르면 바로 동작합니다. 서버가 꺼져 있으면 4초 뒤 오프라인 데모 시나리오로 자동 전환됩니다.
 
-> **검증 범위**: 이 PC에는 Unity 에디터가 없어 실제 Play·빌드는 하지 않았습니다.
+> **검증 범위** (Unity 2022.3.62f3, Windows)
+> - 배치 모드로 프로젝트를 임포트했고 Core·Runtime·Editor 어셈블리가 오류 없이 컴파일됐습니다. NativeWebSocket 패키지도 정상적으로 받아졌습니다.
+> - `TwinBuild.BuildWindows`로 Windows 플레이어를 빌드했습니다. 실행 파일을 데모 모드로 실행해 공장 맵, 차량, 설비 램프, 알람, HUD(한글)가 표시되는 것을 확인했습니다. 플레이어 로그에 예외는 없었습니다.
 > - Unity 비의존 로직(Core)은 xUnit 30개 테스트로 검증했습니다.
-> - Runtime·Editor 스크립트는 Unity 참조 어셈블리(NuGet `UnityEngine.Modules` 2021.3, `UnityTechnologies.UnityEditor` 2020.2)로 asmdef 경계대로 나눠 컴파일만 확인했습니다. 대상은 에디터, WebGL, 입력 미지정 정의 조합이며 경고와 오류는 0건입니다.
-> - Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 컴파일하지 않았습니다.
+> - 실시간(core-api 연결) 모드, WebGL 빌드, Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
 
 ## 주요 기능
 | 기능 | 내용 |
@@ -89,6 +90,7 @@ dotnet test "unity-twin\Tests~\TwinCore.Tests"
 - `FactoryLayout`과 `backend/core-api` 마이그레이션 SQL의 구역·설비 좌표 일치
 
 ## 한계
-- Unity 에디터에서 Play·빌드는 검증하지 않았습니다(위 검증 범위 참고).
+- 실시간 모드와 WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고).
+- 머티리얼은 프리미티브의 Standard 셰이더를 복제해 씁니다. 그래서 `ProjectSettings/GraphicsSettings.asset`의 Always Included Shaders에 Standard가 들어 있어야 합니다. 빠지면 플레이어 빌드에서 마젠타로 표시됩니다.
 - WebGL 빌드에서는 OS 폰트를 쓸 수 없어 한글 라벨이 깨질 수 있습니다. 필요하면 한글 TTF를 `Assets/Resources`에 넣고 `TwinVisuals`에서 불러와야 합니다.
 - 차량과 설비는 프리미티브 도형입니다. 실제 3D 모델(FBX)로 바꾸려면 `VehicleMarker`/`EquipmentMarker`의 생성부를 교체합니다.

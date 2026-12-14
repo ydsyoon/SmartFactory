@@ -50,6 +50,11 @@ namespace SmartFactory.Twin
             if (panelStyle != null) return;
             var font = TwinVisuals.Font;
             if (font != null) GUI.skin.font = font;
+            // OS 동적 폰트의 기본 크기(32)가 그대로 쓰이지 않도록 기본 컨트롤 크기를 고정한다.
+            foreach (var s in new[] { GUI.skin.button, GUI.skin.textField, GUI.skin.toggle, GUI.skin.box, GUI.skin.label })
+            {
+                s.fontSize = 13;
+            }
 
             panelTexture = new Texture2D(1, 1);
             panelTexture.SetPixel(0, 0, new Color(0.05f, 0.07f, 0.1f, 0.82f));
