@@ -19,7 +19,7 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 | 카메라 | 전경, 탑뷰(웹 대시보드와 같은 방향), 검사·수리 구역 근접 프리셋과 선택 차량 추적을 지원합니다. |
 
 ## 실행
-1. Unity Hub에서 **Unity 2022.3 LTS**로 `unity-twin` 폴더를 엽니다. 버전 선택 창이 뜨면 설치된 2022.3.x를 고릅니다.
+1. Unity Hub에서 **Unity 2022.3 LTS**(프로젝트 기준 `2022.3.62f3`)로 `unity-twin` 폴더를 엽니다. 다른 2022.3.x만 있으면 버전 선택 창에서 고릅니다.
    `Packages/manifest.json`에 NativeWebSocket(`https://github.com/endel/NativeWebSocket.git#upm`)이 들어 있어 자동으로 받습니다.
 2. 아무 씬에서나 **Play** 를 누르면 `TwinBootstrap`이 `FactoryTwin` 오브젝트를 자동으로 만듭니다.
    빌드용 씬이 필요하면 메뉴 **SmartFactory > Create Twin Scene** 을 실행합니다. `Assets/Scenes/FactoryTwin.unity`가 만들어지고 Build Settings 첫 번째 씬으로 등록됩니다.
