@@ -16,7 +16,7 @@
 | `backend/eai-hub` | Spring Integration: XML 파일 아카이브, ERP 송신(재시도/DLQ), Mock ERP |
 | `backend/batch-monitor` | Spring Batch + Quartz 일일·주간 점검, 파티션 생성 |
 | `backend/simulator` | 리더·검사 단말(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동(NG 시 수리 우회) 시뮬레이션 |
-| `unity-twin` | Unity 3D 디지털트윈 C# 스크립트(구역, 차량, NG 강조, 알람 / 에디터 미검증) |
+| `unity-twin` | Unity 3D 디지털트윈(절차적 공장 맵, 차량·NG·설비·알람 실시간 표시, 오프라인 데모, REST KPI / Core 테스트 30개, Unity 2022.3 Windows 빌드·데모 실행 확인) |
 | `infra` | Docker Compose, Prometheus 알람 규칙, Alertmanager, Grafana 대시보드 |
 
 ## 사전 설치

@@ -25,6 +25,11 @@ unity-twin/[Oo]bj/
 unity-twin/[Bb]uild/
 unity-twin/[Ll]ogs/
 unity-twin/[Uu]ser[Ss]ettings/
+unity-twin/[Bb]uilds/
+unity-twin/*.csproj
+unity-twin/*.sln
+unity-twin/Tests~/**/bin/
+unity-twin/Tests~/**/obj/
 
 # OS
 Thumbs.db
