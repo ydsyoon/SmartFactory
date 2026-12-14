@@ -27,6 +27,8 @@ import org.springframework.stereotype.Component;
 public class TagSimulation implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(TagSimulation.class);
+    private static final long SENSOR_INTERVAL_SECONDS = 15;
+    private static final double OVERHEAT_PROBABILITY = 0.03;
 
     private final SimulatorProperties props;
     private final VehicleFleet fleet;
@@ -63,6 +65,7 @@ public class TagSimulation implements ApplicationRunner {
         scheduler.scheduleAtFixedRate(this::safeTick, 2000, props.readIntervalMs(), TimeUnit.MILLISECONDS);
         scheduler.scheduleAtFixedRate(this::heartbeat, props.heartbeatSeconds(), props.heartbeatSeconds(), TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(this::report, 10, 10, TimeUnit.SECONDS);
+        scheduler.scheduleAtFixedRate(this::safeSensorStatus, 5, SENSOR_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     private void addReader(String readerId) {
@@ -106,6 +109,33 @@ public class TagSimulation implements ApplicationRunner {
         if (fleet.finished() && !finishedLogged) {
             finishedLogged = true;
             log.info("모든 차량 라인 통과 완료 (송신 {}건). PLC 시뮬레이터는 계속 동작합니다.", sent);
+        }
+    }
+
+    /** 태그 센서 상태(TS): 라인 위 차량 태그의 배터리(서서히 감소)와 온도(가끔 과열)를 구역 리더로 송신. */
+    private void safeSensorStatus() {
+        try {
+            sensorStatus();
+        } catch (RuntimeException e) {
+            log.error("센서 상태 송신 오류", e);
+        }
+    }
+
+    void sensorStatus() {
+        ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        Instant now = Instant.now();
+        for (VehicleFleet.Vehicle v : fleet.vehicles()) {
+            if (!v.onLine()) {
+                continue;
+            }
+            v.battery = Math.max(5, v.battery - rnd.nextInt(0, 2));
+            double temp = rnd.nextDouble() < OVERHEAT_PROBABILITY ? rnd.nextDouble(61, 70) : rnd.nextDouble(25, 35);
+            int zone = Math.min(props.readerCount(), (int) (v.x / 100) + 1);
+            ReaderClient reader = readers.get(String.format("RD-%02d", zone));
+            if (reader != null) {
+                reader.send(TagFrame.encodeTagStatus(new TagFrame.TagStatus(reader.readerId, v.tagId(), v.battery,
+                        BigDecimal.valueOf(temp).setScale(1, RoundingMode.HALF_UP), now)));
+            }
         }
     }
 

@@ -25,10 +25,19 @@ function Start-SfService($name, $port) {
         } until ($status -or (Get-Date) -gt $deadline -or $p.HasExited)
         # 503 = 기동은 됐지만 의존 대상(DB/MQ/PLC 등) DOWN
         $state = switch ($status) { 200 { 'UP' } 503 { 'STARTED (health DOWN - 의존 대상 확인)' } default { 'FAILED (logs 확인)' } }
+        if ($p.HasExited) { $state = 'FAILED (프로세스 종료 - logs 확인)' }
         Write-Host ("{0,-14} pid={1,-6} port={2} {3}" -f $name, $p.Id, $port, $state)
     } else {
         Write-Host ("{0,-14} pid={1}" -f $name, $p.Id)
     }
+}
+
+# 이전 실행이 남아 있으면 포트 충돌로 새 프로세스가 죽고, 남은 구버전 프로세스가 응답하게 되므로 중단
+$ports = @(8080, 8081, 8082, 8083, 8084, 9000) + $(if ($WithSimulator) { 5020 } else { @() })
+$busy = Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue
+if ($busy) {
+    $list = ($busy | Sort-Object LocalPort -Unique | ForEach-Object { "$($_.LocalPort)(pid=$($_.OwningProcess))" }) -join ', '
+    throw "이미 사용 중인 포트: $list. 먼저 .\scripts\stop-all.ps1 을 실행하세요."
 }
 
 Remove-Item $pidFile -ErrorAction SilentlyContinue

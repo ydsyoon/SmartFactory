@@ -3,6 +3,7 @@ package com.smartfactory.core.tag;
 import com.smartfactory.common.message.ProcessCompletedEvent;
 import com.smartfactory.common.message.TagReadEvent;
 import com.smartfactory.core.ops.OutboxMapper;
+import com.smartfactory.core.service.PlcCommandPublisher;
 import com.smartfactory.mes.MesService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -52,11 +53,13 @@ public class LocationService {
     private final JsonMapper json;
     private final Counter processed;
     private final MeterRegistry registry;
+    private final PlcCommandPublisher plcCommands;
 
     public LocationService(@Qualifier("tagJdbcClient") JdbcClient tagJdbc,
                            @Qualifier("tagTransactionTemplate") TransactionTemplate tagTx,
                            ZoneLocator zoneLocator, MesService mesService, OutboxMapper outboxMapper,
-                           SimpMessagingTemplate messaging, JsonMapper json, MeterRegistry registry) {
+                           SimpMessagingTemplate messaging, JsonMapper json, MeterRegistry registry,
+                           PlcCommandPublisher plcCommands) {
         this.tagJdbc = tagJdbc;
         this.tagTx = tagTx;
         this.zoneLocator = zoneLocator;
@@ -65,6 +68,7 @@ public class LocationService {
         this.messaging = messaging;
         this.json = json;
         this.registry = registry;
+        this.plcCommands = plcCommands;
         this.processed = Counter.builder("sf.core.tag.reads").description("처리한 태그 인식 이벤트 수").register(registry);
     }
 
@@ -90,6 +94,9 @@ public class LocationService {
         processed.increment();
         if (done.get() != null) {
             recordDwell(done.get());
+            if (MesService.REPAIR.equals(done.get().processCode())) {
+                plcCommands.syncInspectionLamp("REPAIR out " + done.get().vin());
+            }
         }
         messaging.convertAndSend("/topic/locations",
                 new LocationMessage(e.tagId(), change == null ? currentVin(e.tagId()) : change.vin(),

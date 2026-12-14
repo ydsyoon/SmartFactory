@@ -51,6 +51,8 @@ app:
     relay-interval-ms: 1000
   alert:
     webhook-token: ${ALERT_WEBHOOK_TOKEN:local-dev-alert-webhook-token}
+  tag:
+    temp-alarm-threshold: 60   # 태그 센서(TS) 온도 WARN 알람 임계(℃)
 
 logging:
   file:

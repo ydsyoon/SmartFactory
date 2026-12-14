@@ -17,17 +17,21 @@ import org.springframework.stereotype.Component;
 
 /**
  * PLC 시뮬레이터 (Modbus TCP 슬레이브). unit-id 1~4 = 공정별 설비.
- * 40001 상태(0=정지, 1=가동, 2=알람), 40002~40003 생산 카운터(32bit).
+ * 40001 상태(0=정지, 1=가동, 2=알람), 40002~40003 생산 카운터(32bit),
+ * 40010 검사 NG 경광등(0=OFF, 1=ON, MES → plc-connector 가 쓰기).
  */
 @Component
 public class PlcSimulator {
 
     private static final Logger log = LoggerFactory.getLogger(PlcSimulator.class);
     private static final int UNITS = 4;
+    static final int REGISTERS = 10;
+    static final int LAMP_INDEX = 9;
 
     private final SimulatorProperties props;
     private final List<SimpleProcessImage> images = new ArrayList<>();
     private final long[] counters = new long[UNITS];
+    private final int[] lamps = new int[UNITS];
     private ModbusSlave slave;
 
     public PlcSimulator(SimulatorProperties props) {
@@ -40,8 +44,9 @@ public class PlcSimulator {
         for (int unit = 1; unit <= UNITS; unit++) {
             SimpleProcessImage img = new SimpleProcessImage(unit);
             img.addRegister(new SimpleRegister(1));
-            img.addRegister(new SimpleRegister(0));
-            img.addRegister(new SimpleRegister(0));
+            for (int r = 1; r < REGISTERS; r++) {
+                img.addRegister(new SimpleRegister(0));
+            }
             slave.addProcessImage(unit, img);
             images.add(img);
         }
@@ -55,6 +60,11 @@ public class PlcSimulator {
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
         for (int i = 0; i < images.size(); i++) {
             SimpleProcessImage img = images.get(i);
+            int lamp = img.getRegister(LAMP_INDEX).getValue();
+            if (lamp != lamps[i]) {
+                log.info("PLC unit {} 경광등(40010) {} -> {}", i + 1, lamps[i] == 0 ? "OFF" : "ON", lamp == 0 ? "OFF" : "ON");
+                lamps[i] = lamp;
+            }
             int state = img.getRegister(0).getValue();
             if (state == 1) {
                 counters[i]++;

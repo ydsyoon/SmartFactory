@@ -19,6 +19,7 @@ class Plc4xReaderTest {
     static ModbusSlave slave;
     static int port;
     static SimpleProcessImage unit2;
+    static SimpleProcessImage unit3;
 
     @BeforeAll
     static void startSlave() throws Exception {
@@ -29,6 +30,11 @@ class Plc4xReaderTest {
         slave.addProcessImage(1, image(1, 1, 0, 70000 & 0xFFFF));
         unit2 = image(2, 2, 1, 5);
         slave.addProcessImage(2, unit2);
+        unit3 = image(3, 1, 0, 0);
+        for (int i = 3; i < 10; i++) {
+            unit3.addRegister(new SimpleRegister(0));
+        }
+        slave.addProcessImage(3, unit3);
         slave.open();
     }
 
@@ -63,6 +69,30 @@ class Plc4xReaderTest {
         } finally {
             reader.shutdown();
         }
+    }
+
+    @Test
+    void writesLampRegister40010() throws Exception {
+        var eq3 = new PlcProperties.Equipment("EQ-3", "127.0.0.1", port, 3);
+        Plc4xReader reader = reader(eq3);
+        try {
+            reader.writeRegister(eq3, 40010, 1);
+            assertThat(unit3.getRegister(9).getValue()).isEqualTo(1);
+
+            reader.writeRegister(eq3, 40010, 0);
+            assertThat(unit3.getRegister(9).getValue()).isZero();
+            assertThat(reader.read(eq3).state()).isEqualTo(1);
+        } finally {
+            reader.shutdown();
+        }
+    }
+
+    @Test
+    void rejectsOutOfRangeRegister() {
+        var eq3 = new PlcProperties.Equipment("EQ-3", "127.0.0.1", port, 3);
+        Plc4xReader reader = reader(eq3);
+        assertThatThrownBy(() -> reader.writeRegister(eq3, 30001, 1)).isInstanceOf(IllegalArgumentException.class);
+        reader.shutdown();
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.smartfactory.core.api;
 
 import com.smartfactory.core.ops.AuditLogMapper;
 import com.smartfactory.core.service.InspectionJudgeService;
+import com.smartfactory.core.service.PlcCommandPublisher;
 import com.smartfactory.mes.Defect;
 import com.smartfactory.mes.Equipment;
 import com.smartfactory.mes.Inventory;
@@ -83,13 +84,15 @@ public class MesController {
     private final MesService mesService;
     private final MesKpiService kpiService;
     private final InspectionJudgeService judgeService;
+    private final PlcCommandPublisher plcCommands;
     private final AuditLogMapper audit;
 
     public MesController(MesService mesService, MesKpiService kpiService, InspectionJudgeService judgeService,
-                         AuditLogMapper audit) {
+                         PlcCommandPublisher plcCommands, AuditLogMapper audit) {
         this.mesService = mesService;
         this.kpiService = kpiService;
         this.judgeService = judgeService;
+        this.plcCommands = plcCommands;
         this.audit = audit;
     }
 
@@ -138,6 +141,7 @@ public class MesController {
     public DefectView repair(@PathVariable long defectId, Principal user, HttpServletRequest http) {
         DefectView view = DefectView.of(mesService.repairDefect(defectId, Instant.now()));
         audit.insert(user.getName(), "DEFECT_REPAIR", String.valueOf(defectId), http.getRemoteAddr());
+        plcCommands.syncInspectionLamp("manual repair " + defectId);
         return view;
     }
 

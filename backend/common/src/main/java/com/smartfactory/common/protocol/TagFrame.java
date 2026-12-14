@@ -18,6 +18,7 @@ import java.util.Locale;
  * TR(태그인식) BODY : READER_ID(10) | TAG_ID(16) | RSSI(4) | X(8) | Y(8) | TIMESTAMP(14, yyyyMMddHHmmss KST)
  * HB(하트비트) BODY : READER_ID(10)
  * JD(작업자 단말 검사판정) BODY : TERMINAL_ID(10) | VIN(17) | RESULT(2, OK/NG) | DEFECT_CODE(6, OK 면 공백) | TIMESTAMP(14)
+ * TS(태그 센서상태) BODY : READER_ID(10) | TAG_ID(16) | BATTERY(3, 000~100 %) | TEMP(5, 부호+소수1자리 예 +25.5) | TIMESTAMP(14)
  * 응답 : ACK(0x06) / NAK(0x15) 1byte
  * </pre>
  */
@@ -31,6 +32,7 @@ public final class TagFrame {
     public static final String TYPE_TAG_READ = "TR";
     public static final String TYPE_HEARTBEAT = "HB";
     public static final String TYPE_JUDGE = "JD";
+    public static final String TYPE_TAG_STATUS = "TS";
 
     public static final String RESULT_OK = "OK";
     public static final String RESULT_NG = "NG";
@@ -45,6 +47,9 @@ public final class TagFrame {
     public static final int RESULT_LEN = 2;
     public static final int DEFECT_CODE_LEN = 6;
     public static final int JUDGE_BODY_LEN = TERMINAL_ID_LEN + VIN_LEN + RESULT_LEN + DEFECT_CODE_LEN + TIMESTAMP_LEN;
+    public static final int BATTERY_LEN = 3;
+    public static final int TEMP_LEN = 5;
+    public static final int TAG_STATUS_BODY_LEN = READER_ID_LEN + TAG_ID_LEN + BATTERY_LEN + TEMP_LEN + TIMESTAMP_LEN;
     public static final int TAG_READ_BODY_LEN = READER_ID_LEN + TAG_ID_LEN + RSSI_LEN + COORD_LEN * 2 + TIMESTAMP_LEN;
     public static final int MAX_FRAME_LEN = 1 + 2 + TAG_READ_BODY_LEN + 1;
 
@@ -54,10 +59,14 @@ public final class TagFrame {
     private TagFrame() {
     }
 
-    /** 파싱된 프레임. readerId 는 리더/단말 ID. TR 이면 tagRead, JD 이면 judgement 만 채워진다. */
-    public record Parsed(String type, String readerId, TagRead tagRead, Judgement judgement) {
+    /** 파싱된 프레임. readerId 는 리더/단말 ID. TR 이면 tagRead, JD 이면 judgement, TS 이면 tagStatus 만 채워진다. */
+    public record Parsed(String type, String readerId, TagRead tagRead, Judgement judgement, TagStatus tagStatus) {
         public Parsed(String type, String readerId, TagRead tagRead) {
-            this(type, readerId, tagRead, null);
+            this(type, readerId, tagRead, null, null);
+        }
+
+        public Parsed(String type, String readerId, TagRead tagRead, Judgement judgement) {
+            this(type, readerId, tagRead, judgement, null);
         }
 
         public boolean isHeartbeat() {
@@ -67,6 +76,14 @@ public final class TagFrame {
         public boolean isJudgement() {
             return TYPE_JUDGE.equals(type);
         }
+
+        public boolean isTagStatus() {
+            return TYPE_TAG_STATUS.equals(type);
+        }
+    }
+
+    /** 태그 센서 상태(배터리 %, 온도 ℃). 태그가 주기적으로 송신하는 텔레메트리. */
+    public record TagStatus(String readerId, String tagId, int battery, BigDecimal temperature, Instant measuredAt) {
     }
 
     /** 작업자 단말(PDA) 검사 판정. defectCode 는 OK 면 null. */
@@ -93,6 +110,22 @@ public final class TagFrame {
                 + pad(j.defectCode() == null ? "" : j.defectCode(), DEFECT_CODE_LEN)
                 + TS.format(LocalDateTime.ofInstant(j.judgedAt(), ZONE));
         return frame(TYPE_JUDGE + body);
+    }
+
+    public static byte[] encodeTagStatus(TagStatus s) {
+        if (s.battery() < 0 || s.battery() > 100) {
+            throw new IllegalArgumentException("배터리 범위(0~100) 초과: " + s.battery());
+        }
+        String temp = String.format(Locale.ROOT, "%+05.1f", s.temperature().setScale(1, RoundingMode.HALF_UP));
+        if (temp.length() != TEMP_LEN) {
+            throw new IllegalArgumentException("온도 범위 초과: " + s.temperature());
+        }
+        String body = pad(s.readerId(), READER_ID_LEN)
+                + pad(s.tagId(), TAG_ID_LEN)
+                + String.format(Locale.ROOT, "%03d", s.battery())
+                + temp
+                + TS.format(LocalDateTime.ofInstant(s.measuredAt(), ZONE));
+        return frame(TYPE_TAG_STATUS + body);
     }
 
     public static byte[] encodeHeartbeat(String readerId) {
@@ -127,6 +160,11 @@ public final class TagFrame {
                 Judgement j = parseJudgement(body);
                 yield new Parsed(type, j.terminalId(), null, j);
             }
+            case TYPE_TAG_STATUS -> {
+                requireLength(body, TAG_STATUS_BODY_LEN);
+                TagStatus s = parseTagStatus(body);
+                yield new Parsed(type, s.readerId(), null, null, s);
+            }
             default -> throw new IllegalArgumentException("알 수 없는 TYPE: " + type);
         };
     }
@@ -146,6 +184,28 @@ public final class TagFrame {
             Instant readAt = LocalDateTime.parse(ts, TS).atZone(ZONE).toInstant();
             return new TagRead(readerId, tagId, Integer.parseInt(rssi.trim()),
                     new BigDecimal(x.trim()), new BigDecimal(y.trim()), readAt);
+        } catch (NumberFormatException | DateTimeParseException e) {
+            throw new IllegalArgumentException("숫자/일시 형식 오류: " + e.getMessage(), e);
+        }
+    }
+
+    private static TagStatus parseTagStatus(String body) {
+        int p = 0;
+        String readerId = body.substring(p, p += READER_ID_LEN).trim();
+        String tagId = body.substring(p, p += TAG_ID_LEN).trim();
+        String battery = body.substring(p, p += BATTERY_LEN);
+        String temp = body.substring(p, p += TEMP_LEN);
+        String ts = body.substring(p, p + TIMESTAMP_LEN);
+        if (readerId.isEmpty() || tagId.isEmpty()) {
+            throw new IllegalArgumentException("READER_ID/TAG_ID 공백");
+        }
+        try {
+            int b = Integer.parseInt(battery);
+            if (b < 0 || b > 100) {
+                throw new IllegalArgumentException("BATTERY 범위 오류: " + b);
+            }
+            Instant at = LocalDateTime.parse(ts, TS).atZone(ZONE).toInstant();
+            return new TagStatus(readerId, tagId, b, new BigDecimal(temp.trim()), at);
         } catch (NumberFormatException | DateTimeParseException e) {
             throw new IllegalArgumentException("숫자/일시 형식 오류: " + e.getMessage(), e);
         }

@@ -69,6 +69,41 @@ class TagFrameTest {
     }
 
     @Test
+    void tagStatusRoundTrip() {
+        var hot = new TagFrame.TagStatus("RD-01", "TAG0000000000001", 87, new BigDecimal("25.46"),
+                Instant.parse("2026-12-08T01:02:03Z"));
+
+        byte[] frame = TagFrame.encodeTagStatus(hot);
+
+        assertThat(frame.length).isEqualTo(1 + 2 + TagFrame.TAG_STATUS_BODY_LEN + 1)
+                .isLessThanOrEqualTo(TagFrame.MAX_FRAME_LEN);
+        String content = new String(frame, 0, frame.length - 1, StandardCharsets.US_ASCII);
+        assertThat(content).contains("087+25.5");
+        TagFrame.Parsed parsed = TagFrame.decode(content);
+        assertThat(parsed.isTagStatus()).isTrue();
+        assertThat(parsed.readerId()).isEqualTo("RD-01");
+        assertThat(parsed.tagStatus().battery()).isEqualTo(87);
+        assertThat(parsed.tagStatus().temperature()).isEqualByComparingTo("25.5");
+        assertThat(parsed.tagStatus().measuredAt()).isEqualTo(hot.measuredAt());
+
+        var cold = new TagFrame.TagStatus("RD-01", "TAG0000000000001", 5, new BigDecimal("-5"), hot.measuredAt());
+        byte[] coldFrame = TagFrame.encodeTagStatus(cold);
+        assertThat(TagFrame.decode(new String(coldFrame, 0, coldFrame.length - 1, StandardCharsets.US_ASCII))
+                .tagStatus().temperature()).isEqualByComparingTo("-5.0");
+    }
+
+    @Test
+    void rejectsInvalidTagStatus() {
+        String ts = "20261208100000";
+        assertThatThrownBy(() -> TagFrame.decode("\u0002TS" + "RD-01     " + "TAG0000000000001" + "101" + "+25.0" + ts))
+                .hasMessageContaining("BATTERY");
+        assertThatThrownBy(() -> TagFrame.decode("\u0002TS" + "RD-01     " + "TAG0000000000001" + "080" + "+2X.0" + ts))
+                .hasMessageContaining("형식");
+        assertThatThrownBy(() -> TagFrame.encodeTagStatus(new TagFrame.TagStatus("RD-01", "T1", 50,
+                new BigDecimal("150"), Instant.now()))).hasMessageContaining("온도");
+    }
+
+    @Test
     void rejectsMalformedFrames() {
         assertThatThrownBy(() -> TagFrame.decode("TR0000")).hasMessageContaining("STX");
         assertThatThrownBy(() -> TagFrame.decode("\u0002XX")).hasMessageContaining("TYPE");

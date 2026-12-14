@@ -8,6 +8,8 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.integration.amqp.dsl.Amqp;
@@ -35,9 +37,17 @@ public class EaiFlowConfig {
                 .deadLetterRoutingKey(Queues.EAI_PROCESS_COMPLETED_DLQ)
                 .build();
         Queue dlq = QueueBuilder.durable(Queues.EAI_PROCESS_COMPLETED_DLQ).build();
-        return new Declarables(events, dlx, queue, dlq,
+        Queue workOrder = QueueBuilder.durable(Queues.CORE_WORK_ORDER).build();
+        return new Declarables(events, dlx, queue, dlq, workOrder,
                 BindingBuilder.bind(queue).to(events).with(Queues.PROCESS_COMPLETED),
-                BindingBuilder.bind(dlq).to(dlx).with(Queues.EAI_PROCESS_COMPLETED_DLQ));
+                BindingBuilder.bind(dlq).to(dlx).with(Queues.EAI_PROCESS_COMPLETED_DLQ),
+                BindingBuilder.bind(workOrder).to(events).with(Queues.WORK_ORDER_RECEIVED));
+    }
+
+    /** 인바운드 작업지시 발행용 JSON 변환기 (RabbitTemplate 에 적용; Amqp.inboundAdapter 는 자체 변환기 사용) */
+    @Bean
+    public MessageConverter jsonMessageConverter() {
+        return new JacksonJsonMessageConverter();
     }
 
     @Bean

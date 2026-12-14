@@ -29,13 +29,15 @@ public class InspectionJudgeService {
     private final AlarmMapper alarmMapper;
     private final SimpMessagingTemplate messaging;
     private final MeterRegistry registry;
+    private final PlcCommandPublisher plcCommands;
 
     public InspectionJudgeService(MesService mesService, AlarmMapper alarmMapper, SimpMessagingTemplate messaging,
-                                  MeterRegistry registry) {
+                                  MeterRegistry registry, PlcCommandPublisher plcCommands) {
         this.mesService = mesService;
         this.alarmMapper = alarmMapper;
         this.messaging = messaging;
         this.registry = registry;
+        this.plcCommands = plcCommands;
     }
 
     /** 단말 메시지 처리: 업무 오류는 알람으로 전환하고 예외를 던지지 않는다. */
@@ -60,6 +62,9 @@ public class InspectionJudgeService {
                     .register(registry).increment();
             messaging.convertAndSend("/topic/inspections", new JudgeMessage(vin, result, defectCode, terminalId, at));
             log.info("검사 판정 vin={} result={} defect={} terminal={}", vin, result, defectCode, terminalId);
+            if (MesService.RESULT_NG.equals(result)) {
+                plcCommands.syncInspectionLamp("NG " + vin);
+            }
         }
         return outcome;
     }

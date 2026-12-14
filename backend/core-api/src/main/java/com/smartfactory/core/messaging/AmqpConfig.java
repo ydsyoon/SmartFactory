@@ -29,6 +29,9 @@ public class AmqpConfig {
         Queue tagRead = QueueBuilder.durable(Queues.CORE_TAG_READ).build();
         Queue equipment = QueueBuilder.durable(Queues.CORE_EQUIPMENT_STATUS).build();
         Queue judge = QueueBuilder.durable(Queues.CORE_TERMINAL_JUDGE).build();
+        Queue tagStatus = QueueBuilder.durable(Queues.CORE_TAG_STATUS).build();
+        Queue workOrder = QueueBuilder.durable(Queues.CORE_WORK_ORDER).build();
+        Queue plcCommand = QueueBuilder.durable(Queues.PLC_COMMAND_QUEUE).build();
         Queue eai = QueueBuilder.durable(Queues.EAI_PROCESS_COMPLETED)
                 .deadLetterExchange(Queues.DLX)
                 .deadLetterRoutingKey(Queues.EAI_PROCESS_COMPLETED_DLQ)
@@ -39,6 +42,10 @@ public class AmqpConfig {
         Binding b3 = BindingBuilder.bind(eai).to(events).with(Queues.PROCESS_COMPLETED);
         Binding b4 = BindingBuilder.bind(eaiDlq).to(dlx).with(Queues.EAI_PROCESS_COMPLETED_DLQ);
         Binding b5 = BindingBuilder.bind(judge).to(events).with(Queues.TERMINAL_JUDGE);
-        return new Declarables(events, dlx, tagRead, equipment, judge, eai, eaiDlq, b1, b2, b3, b4, b5);
+        Binding b6 = BindingBuilder.bind(tagStatus).to(events).with(Queues.TAG_STATUS);
+        Binding b7 = BindingBuilder.bind(workOrder).to(events).with(Queues.WORK_ORDER_RECEIVED);
+        Binding b8 = BindingBuilder.bind(plcCommand).to(events).with(Queues.PLC_COMMAND);
+        return new Declarables(events, dlx, tagRead, equipment, judge, tagStatus, workOrder, plcCommand, eai, eaiDlq,
+                b1, b2, b3, b4, b5, b6, b7, b8);
     }
 }

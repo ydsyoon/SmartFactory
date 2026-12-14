@@ -64,6 +64,26 @@ public class MesService {
         return workOrders.save(new WorkOrder(woNo, vin, model, planDate));
     }
 
+    /**
+     * ERP 인바운드 작업지시 등록(멱등). 같은 작업지시 번호 재수신은 무시한다.
+     *
+     * @return 새로 등록했으면 true, 이미 있으면 false
+     * @throws IllegalStateException 다른 작업지시에 이미 배정된 VIN
+     */
+    public boolean createWorkOrderIfAbsent(String woNo, String vin, String model, LocalDate planDate) {
+        if (workOrders.existsById(woNo)) {
+            return false;
+        }
+        createWorkOrder(woNo, vin, model, planDate);
+        return true;
+    }
+
+    /** 미결(OPEN) 결함 수. 검사 설비 NG 경광등 동기화에 사용한다. */
+    @Transactional(transactionManager = TX, readOnly = true)
+    public long openDefectCount() {
+        return defects.countByStatus(Defect.Status.OPEN);
+    }
+
     @Transactional(transactionManager = TX, readOnly = true)
     public List<WorkOrder> workOrders(LocalDate planDate) {
         return planDate == null ? workOrders.findAll() : workOrders.findByPlanDateOrderByWoNo(planDate);

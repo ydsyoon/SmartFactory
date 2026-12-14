@@ -2,6 +2,7 @@ package com.smartfactory.gateway;
 
 import com.smartfactory.common.message.InspectionJudgedEvent;
 import com.smartfactory.common.message.TagReadEvent;
+import com.smartfactory.common.message.TagStatusEvent;
 import com.smartfactory.common.protocol.TagFrame;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.buffer.ByteBuf;
@@ -70,6 +71,10 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
             handleJudgement(ctx, parsed.judgement());
             return;
         }
+        if (parsed.isTagStatus()) {
+            handleTagStatus(ctx, parsed.tagStatus());
+            return;
+        }
 
         TagFrame.TagRead r = parsed.tagRead();
         if (duplicateFilter.isDuplicate(r.readerId(), r.tagId())) {
@@ -96,6 +101,18 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
             reply(ctx, TagFrame.ACK, "judge");
         } catch (RuntimeException e) {
             log.error("판정 MQ 발행 실패 - 단말 재전송 요청(NAK): {}", e.getMessage());
+            reply(ctx, TagFrame.NAK, "publish_error");
+        }
+    }
+
+    /** 센서 상태는 주기 텔레메트리(최신값 덮어쓰기)라 중복 필터를 적용하지 않는다. */
+    private void handleTagStatus(ChannelHandlerContext ctx, TagFrame.TagStatus s) {
+        try {
+            publisher.publishStatus(new TagStatusEvent(s.readerId(), s.tagId(), s.battery(), s.temperature(),
+                    s.measuredAt()));
+            reply(ctx, TagFrame.ACK, "status");
+        } catch (RuntimeException e) {
+            log.error("센서상태 MQ 발행 실패 - 리더 재전송 요청(NAK): {}", e.getMessage());
             reply(ctx, TagFrame.NAK, "publish_error");
         }
     }

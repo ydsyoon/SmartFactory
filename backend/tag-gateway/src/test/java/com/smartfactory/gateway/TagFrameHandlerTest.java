@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 
 import com.smartfactory.common.message.InspectionJudgedEvent;
 import com.smartfactory.common.message.TagReadEvent;
+import com.smartfactory.common.message.TagStatusEvent;
 import com.smartfactory.common.protocol.TagFrame;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.netty.buffer.ByteBuf;
@@ -112,6 +113,32 @@ class TagFrameHandlerTest {
 
         channel.writeInbound(Unpooled.wrappedBuffer(TagFrame.encodeJudgement(
                 new TagFrame.Judgement("PDA-01", "KMHXX00XXXX000001", "OK", null, Instant.now()))));
+
+        assertThat(readReply()).isEqualTo(TagFrame.NAK);
+    }
+
+    @Test
+    void tagStatusIsPublishedWithoutDuplicateFilter() {
+        byte[] ts = TagFrame.encodeTagStatus(new TagFrame.TagStatus("RD-01", "TAG0000000000001", 42,
+                new BigDecimal("31.5"), Instant.now()));
+
+        channel.writeInbound(Unpooled.wrappedBuffer(ts));
+        channel.writeInbound(Unpooled.wrappedBuffer(ts));
+
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        verify(publisher, times(2)).publishStatus(argThat((TagStatusEvent e) ->
+                e.tagId().equals("TAG0000000000001") && e.battery() == 42
+                        && e.temperature().compareTo(new BigDecimal("31.5")) == 0));
+        verify(publisher, times(0)).publish(any());
+    }
+
+    @Test
+    void tagStatusPublishFailureIsNaked() {
+        doThrow(new AmqpException("down")).when(publisher).publishStatus(any());
+
+        channel.writeInbound(Unpooled.wrappedBuffer(TagFrame.encodeTagStatus(new TagFrame.TagStatus("RD-01",
+                "TAG0000000000001", 42, new BigDecimal("31.5"), Instant.now()))));
 
         assertThat(readReply()).isEqualTo(TagFrame.NAK);
     }

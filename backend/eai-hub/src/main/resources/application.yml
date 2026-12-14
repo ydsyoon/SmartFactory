@@ -20,6 +20,8 @@ app:
     erp-process-codes: INSP
     outbound-dir: ./data/eai/outbound
     mock-erp-fail-rate: 0.0
+    inbound-api-key: ${EAI_INBOUND_KEY:local-dev-eai-inbound-key}
+    inbound-url: ${EAI_INBOUND_URL:http://localhost:8081/eai/inbound/work-orders}
 
 logging:
   file:

@@ -23,6 +23,7 @@ public class VehicleFleet {
         int wait;
         boolean inspected;
         int ngCount;
+        int battery = 90;
 
         Vehicle(String tagId, String vin, String woNo, String model, double x, double y) {
             this.tagId = tagId;

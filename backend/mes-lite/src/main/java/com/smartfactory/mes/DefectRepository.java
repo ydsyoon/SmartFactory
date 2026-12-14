@@ -8,5 +8,7 @@ public interface DefectRepository extends JpaRepository<Defect, Long> {
 
     List<Defect> findByVinAndStatus(String vin, Defect.Status status);
 
+    long countByStatus(Defect.Status status);
+
     List<Defect> findByDetectedAtGreaterThanEqualAndDetectedAtLessThanOrderByDefectId(Instant from, Instant to);
 }

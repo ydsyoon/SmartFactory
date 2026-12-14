@@ -44,7 +44,7 @@ class ProcessCompletedHandlerTest {
     static class Config {
         @Bean
         EaiProperties eaiProperties() {
-            return new EaiProperties(URL, Set.of("INSP"), "build/test-outbound", 0);
+            return new EaiProperties(URL, Set.of("INSP"), "build/test-outbound", 0, "test-key", null);
         }
 
         @Bean
