@@ -31,10 +31,23 @@
 **Grafana 모니터링** - 서비스 UP, 태그 처리 TPS, RabbitMQ 큐 적체, HTTP p95, 공정별 체류시간, 검사 NG율, 발생 중 알람
 ![Grafana 모니터링](docs/screenshots/05-grafana-monitoring.png)
 
-> 시연 영상(30초~1분)은 준비 중입니다. 녹화 가이드: [docs/screenshots/README.md](docs/screenshots/README.md#시연-영상-30초1분)
+**시연 영상 (43초)** - 시뮬레이터 데이터가 Unity 3D 디지털 트윈에 실시간(LIVE)으로 반영되는 모습
+
+https://github.com/user-attachments/assets/1d74f1a4-882f-45ac-8db2-1fb7c3642c07
+
+> 영상이 재생되지 않으면 [docs/screenshots/demo.mp4](docs/screenshots/demo.mp4)를 내려받아 확인하세요.
 
 ## 3. Unity 3D 디지털 트윈 실행 화면
-> **TODO** - `docs/screenshots/04-unity-digital-twin.png` 캡처 예정. 캡처 방법은 [docs/screenshots/README.md](docs/screenshots/README.md#04-unity-digital-twinpng)를 참고하세요.
+core-api에 실시간(LIVE) 연결된 Windows 플레이어 빌드 화면입니다.
+
+**공장 전경** - 차체·도장·의장·검사·수리 구역과 차량 위치, 설비 상태·알람·판정 집계 HUD, 선택 차량 정보 패널
+![Unity 3D 디지털 트윈 - 공장 전경](docs/screenshots/04-unity-digital-twin.png)
+
+**도장 구역 확대** - 선택한 차량(노란 표시)을 따라가며 VIN·태그·좌표·현재 구역을 표시
+![Unity 3D 디지털 트윈 - 도장 구역](docs/screenshots/04b-unity-twin-paint-zone.png)
+
+**검사 구역과 NG 처리** - 검사 NG 차량(빨강, 결함코드 EL04)이 수리 구역 경로로 우회하고 NG율·수리 대기 수가 갱신됨
+![Unity 3D 디지털 트윈 - 검사 NG](docs/screenshots/04c-unity-twin-inspection-ng.png)
 
 [unity-twin](unity-twin/README.md)은 씬·프리팹 없이 공장 전체를 코드로 생성하는 Unity 2022.3 프로젝트입니다. core-api STOMP/REST에 JWT로 접속해 차량(정상 파랑·NG 빨강+경광등), 설비 스택 램프, 알람, 구역별 집계 HUD를 3D로 표시하고, 서버가 없으면 내장 데모 시나리오로 자동 전환됩니다. Windows 플레이어 빌드와 LIVE 연동을 실제로 확인했습니다.
 
