@@ -1,5 +1,6 @@
 package com.smartfactory.core.api;
 
+import com.smartfactory.common.security.Secrets;
 import com.smartfactory.core.ops.AlarmMapper;
 import com.smartfactory.core.security.AlertProperties;
 import com.smartfactory.core.security.SecurityConfig;
@@ -40,12 +41,10 @@ public class AlertWebhookController {
     private final byte[] token;
 
     public AlertWebhookController(AlarmMapper alarms, SimpMessagingTemplate messaging, AlertProperties props) {
-        if (props.webhookToken() == null || props.webhookToken().length() < 16) {
-            throw new IllegalStateException("app.alert.webhook-token(ALERT_WEBHOOK_TOKEN) 은 16자 이상이어야 합니다.");
-        }
+        String webhookToken = Secrets.require("app.alert.webhook-token(ALERT_WEBHOOK_TOKEN)", props.webhookToken(), 16);
         this.alarms = alarms;
         this.messaging = messaging;
-        this.token = ("Bearer " + props.webhookToken()).getBytes(StandardCharsets.UTF_8);
+        this.token = ("Bearer " + webhookToken).getBytes(StandardCharsets.UTF_8);
     }
 
     /** @return 등록한 알람 수 */

@@ -50,6 +50,14 @@ namespace TwinCore.Tests
         }
 
         [Fact]
+        public void Connect_carries_bearer_token_when_logged_in()
+        {
+            Assert.Equal("CONNECT\naccept-version:1.2\nhost:localhost\nheart-beat:0,0\nAuthorization:Bearer eyJ.abc.def\n\n\0",
+                StompFrame.Connect("localhost", bearerToken: "eyJ.abc.def"));
+            Assert.DoesNotContain("Authorization", StompFrame.Connect("localhost", bearerToken: ""));
+        }
+
+        [Fact]
         public void Encode_then_parse_round_trips_special_characters()
         {
             string raw = StompFrame.Encode("SEND", new[] { new KeyValuePair<string, string>("k", "a:b\\c\nd") }, "body");

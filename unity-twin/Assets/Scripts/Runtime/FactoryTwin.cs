@@ -218,6 +218,8 @@ namespace SmartFactory.Twin
             StartCoroutine(Rest.Login(user, password, () =>
             {
                 nextKpi = 0;
+                // 로그인 전 연결은 서버가 거부(인증 필요)하므로 토큰을 실어 바로 다시 연결한다.
+                if (stomp != null && stomp.State != StompClient.ConnectionState.Connected) stomp.Reconnect();
                 if (!DemoActive) StartCoroutine(Rest.FetchEquipments(LoadEquipmentViews));
             }));
         }
@@ -236,7 +238,7 @@ namespace SmartFactory.Twin
         private void EnsureStomp()
         {
             if (stomp != null) return;
-            stomp = new StompClient(Options.ServerUrl);
+            stomp = new StompClient(Options.ServerUrl) { TokenProvider = () => Rest.Token };
             stomp.Connected += OnStompConnected;
             stomp.Subscribe("/topic/locations", body => OnLive<LocationMessage>("locations", body));
             stomp.Subscribe("/topic/equipments", body => OnLive<EquipmentMessage>("equipments", body));

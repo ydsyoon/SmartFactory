@@ -1,51 +1,214 @@
 # SmartFactory - 스마트태그 기반 차량 위치추적·생산추적 시스템
 
-현대오토에버 스마트팩토리(스마트태그) 채용공고의 기술 스택(Java Spring, RDBMS 3종, RFID/Socket/PLC/EAI, MES, 모니터링, Unity)을 모두 사용하는 포트폴리오 프로젝트입니다.
+[![CI](https://github.com/ydsyoon/SmartFactory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ydsyoon/SmartFactory/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-007396)
+![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1.3-6DB33F)
+![Unity 2022.3](https://img.shields.io/badge/Unity-2022.3-000000)
 
-- 설계: [문서/설계문서.md](문서/설계문서.md)
-- 산출물: [요구사항정의서](문서/요구사항정의서.md), [인터페이스정의서](문서/인터페이스정의서.md), [ERD](문서/ERD.md), [운영매뉴얼](문서/운영매뉴얼.md)
+> **개인 포트폴리오 프로젝트**이며, Claude Opus 등 AI 코딩 도구를 활용해 구현했습니다. 역할 구분은 [AI 활용 방식 및 프로젝트 범위](#7-ai-활용-방식-및-프로젝트-범위)를 참고하세요.
 
-## 모듈
+## 1. 프로젝트 소개
+자동차 공장 라인에서 차량에 부착한 **스마트태그(RFID/UWB 리더)** 신호와 **PLC 설비 신호**를 수집해 차량 위치·공정 진행·검사 판정·설비 상태를 실시간으로 추적하는 시스템입니다.
+현대오토에버 스마트팩토리(스마트태그) 채용공고의 기술 스택(Java Spring, RDBMS 3종, RFID/Socket/PLC/EAI, MES, 모니터링, Unity)을 한 프로젝트에서 모두 다루는 것을 목표로 했습니다.
+
+- 실제 장비 대신 **시뮬레이터**가 리더(TCP 전문), 작업자 검사 단말, PLC(Modbus TCP 슬레이브), 차량 이동을 재현합니다.
+- 차량은 BODY → PAINT → TRIM → INSP 순으로 이동하고, 검사 NG 차량은 REPAIR를 거쳐 재검사합니다.
+- 수집 데이터는 RabbitMQ를 거쳐 core-api가 처리하고, 웹 대시보드와 Unity 3D 디지털 트윈에 WebSocket(STOMP)으로 실시간 표시됩니다.
+- ERP 연계(EAI), 일일·주간 점검 배치, Prometheus/Grafana 모니터링과 알람까지 포함합니다.
+
+## 2. 웹 대시보드 실행 화면
+로컬에서 전체 스택과 시뮬레이터를 실행해 헤드리스 브라우저로 캡처한 실제 화면입니다(캡처 방법: [docs/screenshots](docs/screenshots/README.md)).
+
+**웹 대시보드 전체** - 로그인 후 WebSocket 연결, 공장 맵·설비·알람·검사 판정·REST 조회
+![웹 대시보드 전체](docs/screenshots/01-web-dashboard.png)
+
+**차량 이동 및 실시간 위치추적** - 구역별 차량 위치(VIN 끝자리), NG 차량은 빨간색으로 REPAIR 구역 우회
+![차량 이동 및 실시간 위치추적](docs/screenshots/02-vehicle-tracking.png)
+
+**MES 생산 및 품질관리** - 설비 상태(RUN/STOP/ALARM), 실시간 알람, 검사 판정(OK/NG·결함코드), 공정실적과 품질 KPI(NG율·직행률·공정별 p95)
+![MES 생산 및 품질관리](docs/screenshots/03-mes-production-quality.png)
+
+**Grafana 모니터링** - 서비스 UP, 태그 처리 TPS, RabbitMQ 큐 적체, HTTP p95, 공정별 체류시간, 검사 NG율, 발생 중 알람
+![Grafana 모니터링](docs/screenshots/05-grafana-monitoring.png)
+
+> 시연 영상(30초~1분)은 준비 중입니다. 녹화 가이드: [docs/screenshots/README.md](docs/screenshots/README.md#시연-영상-30초1분)
+
+## 3. Unity 3D 디지털 트윈 실행 화면
+> **TODO** - `docs/screenshots/04-unity-digital-twin.png` 캡처 예정. 캡처 방법은 [docs/screenshots/README.md](docs/screenshots/README.md#04-unity-digital-twinpng)를 참고하세요.
+
+[unity-twin](unity-twin/README.md)은 씬·프리팹 없이 공장 전체를 코드로 생성하는 Unity 2022.3 프로젝트입니다. core-api STOMP/REST에 JWT로 접속해 차량(정상 파랑·NG 빨강+경광등), 설비 스택 램프, 알람, 구역별 집계 HUD를 3D로 표시하고, 서버가 없으면 내장 데모 시나리오로 자동 전환됩니다. Windows 플레이어 빌드와 LIVE 연동을 실제로 확인했습니다.
+
+## 4. 전체 시스템 아키텍처
+
+```mermaid
+flowchart LR
+    subgraph FIELD["현장 (시뮬레이터 backend/simulator)"]
+        RD["스마트태그 리더 x4<br/>TCP 전문 TR/HB/TS"]
+        PDA["작업자 검사 단말<br/>JD 전문 (OK/NG)"]
+        PLC["PLC Modbus TCP 슬레이브<br/>:5020"]
+    end
+
+    subgraph EDGE["수집 계층"]
+        TG["tag-gateway :8084<br/>Netty TCP :9000<br/>중복 제거·전문 디코딩"]
+        PC["plc-connector :8083<br/>PLC4X 폴링·레지스터 쓰기"]
+    end
+
+    MQ[("RabbitMQ<br/>이벤트 큐·DLQ")]
+
+    subgraph CORE["업무 계층"]
+        API["core-api :8080<br/>위치·공정·검사 처리<br/>mes-lite(MES)·Outbox<br/>REST(JWT)·STOMP /ws"]
+        EAI["eai-hub :8081<br/>Spring Integration<br/>ERP 송신(재시도/DLQ)·XML 아카이브<br/>작업지시 인바운드(X-API-KEY)"]
+        BAT["batch-monitor :8082<br/>Spring Batch + Quartz<br/>일일·주간 점검, 파티션 생성"]
+    end
+
+    ERP["Mock ERP<br/>(eai-hub 내장)"]
+
+    subgraph DB["RDBMS 3종"]
+        PG[("PostgreSQL<br/>tag_db: 태그·위치 이력")]
+        MY[("MySQL<br/>mes_db: 작업지시·실적·품질")]
+        MA[("MariaDB<br/>ops_db: 알람·점검·I/F 로그")]
+    end
+
+    subgraph MON["모니터링"]
+        PROM["Prometheus :9090"]
+        AM["Alertmanager :9093"]
+        GF["Grafana :3000"]
+    end
+
+    subgraph UI["클라이언트"]
+        WEB["웹 대시보드<br/>(core-api static)"]
+        UNITY["Unity 3D 디지털 트윈"]
+    end
+
+    RD -- TCP --> TG
+    PDA -- TCP --> TG
+    PC -- "Modbus 폴링 / 경광등 40010 쓰기" --> PLC
+    TG -- "태그·검사 이벤트" --> MQ
+    PC -- "설비 상태 이벤트" --> MQ
+    MQ -- "구독" --> API
+    API -- "PLC 제어 명령" --> MQ
+    MQ -- "제어 명령" --> PC
+    API -- "Outbox → 실적 이벤트" --> MQ
+    MQ -- "ERP 송신 큐" --> EAI
+    EAI -- "실적 XML (HTTP)" --> ERP
+    ERP -- "작업지시 XML push" --> EAI
+    EAI -- "작업지시 수신 이벤트" --> MQ
+    API --> PG & MY & MA
+    EAI --> MA
+    BAT --> MA & PG
+    WEB & UNITY -- "REST(JWT) + STOMP(JWT)" --> API
+    PROM -. "메트릭 수집 /actuator/prometheus" .-> CORE
+    PROM -.-> EDGE
+    PROM -. "rabbitmq:15692" .-> MQ
+    PROM -- "알람 규칙" --> AM
+    AM -- "webhook(Bearer 토큰)" --> API
+    GF -- "쿼리" --> PROM
+```
+
+데이터 흐름 요약
+1. 리더·단말 전문은 tag-gateway가, PLC 신호는 plc-connector가 받아 표준 이벤트로 바꿔 RabbitMQ에 발행합니다.
+2. core-api가 이벤트를 소비해 차량 위치·공정 진입/완료·검사 판정·설비 상태를 DB에 저장하고 STOMP 토픽(`/topic/locations·equipments·inspections·alarms`)으로 브로드캐스트합니다.
+3. 검사 NG면 수리 지시와 함께 PLC 경광등 제어 명령을 MQ로 보내고, 실적은 Outbox를 통해 eai-hub → ERP로 송신합니다.
+4. Prometheus 알람은 Alertmanager → core-api webhook으로 들어와 대시보드 알람에 표시됩니다.
+
+상세 설계: [문서/설계문서.md](문서/설계문서.md)
+
+## 5. 주요 구현 기능
 | 모듈 | 역할 |
 |---|---|
-| `backend/common` | 이벤트 DTO, MQ 이름, 리더/단말 전문 코덱(TR/HB/JD/TS) |
+| `backend/common` | 이벤트 DTO, MQ 이름, 리더/단말 전문 코덱(TR/HB/JD/TS), 시크릿 검증(`Secrets`) |
 | `backend/tag-gateway` | Netty TCP 서버: 리더 전문·태그 센서(배터리·온도)·작업자 단말 검사 판정 수신, 중복 제거, MQ 발행 |
 | `backend/plc-connector` | PLC4X Modbus TCP 폴링 → 설비 상태 이벤트, MES 제어 명령 → 레지스터 쓰기(검사 NG 경광등 40010) |
-| `backend/core-api` | 태그·위치·공정·검사 판정 처리, REST(JWT), WebSocket, 웹 대시보드, Alertmanager webhook, Flyway(DB 3종) |
+| `backend/core-api` | 태그·위치·공정·검사 판정 처리, REST(JWT), WebSocket(STOMP, JWT 인증), 웹 대시보드, Alertmanager webhook, Flyway(DB 3종) |
 | `backend/mes-lite` | 작업지시, 공정실적, 검사 NG·결함·수리·재검사, 재고·출고, KPI (JPA/MySQL) |
 | `backend/eai-hub` | Spring Integration: XML 파일 아카이브, ERP 송신(재시도/DLQ), ERP 작업지시 XML 인바운드 수신(API Key), Mock ERP |
 | `backend/batch-monitor` | Spring Batch + Quartz 일일·주간 점검, 파티션 생성 |
 | `backend/simulator` | 리더·검사 단말(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동(NG 시 수리 우회) 시뮬레이션 |
-| `unity-twin` | Unity 3D 디지털트윈(절차적 공장 맵, 차량·NG·설비·알람 실시간 표시, 오프라인 데모, REST KPI / Core 테스트 30개, Unity 2022.3 Windows 빌드·데모 실행 확인) |
+| `unity-twin` | Unity 3D 디지털트윈(절차적 공장 맵, 차량·NG·설비·알람 실시간 표시, 오프라인 데모, REST KPI / Core 테스트 35개, Unity 2022.3 Windows 빌드·데모 실행 확인) |
 | `infra` | Docker Compose, Prometheus 알람 규칙, Alertmanager, Grafana 대시보드 |
 
-## 사전 설치
+핵심 포인트
+- **실시간 위치추적**: 리더 좌표 → 구역 판정 → 공정 진입/완료 자동 기록, 웹·Unity 동시 표시
+- **품질 루프**: 검사 NG → 결함 등록 → 수리(REPAIR) → 재검사 → 직행률·NG율 KPI
+- **설비 연동**: Modbus 폴링과 역방향 제어(경광등) 양방향
+- **신뢰성**: MQ DLQ, Outbox, ERP 송신 재시도, 인바운드 XML 검증
+- **운영**: 점검 배치, Prometheus 알람 → 업무 알람 통합, Grafana 대시보드
+- **보안**: JWT(REST·STOMP), WebSocket Origin 제한, 시크릿 기본값 없음(fail-fast), 인프라 포트 로컬 바인딩
+
+## 6. 기술 스택
+| 분야 | 기술 |
+|---|---|
+| 언어·프레임워크 | Java 21, Spring Boot 4.1.3, Spring Security(OAuth2 Resource Server/JWT), Spring WebSocket(STOMP), Spring Data JPA, Spring Integration, Spring Batch, Quartz |
+| 통신·연동 | Netty(TCP 전문), Apache PLC4X(Modbus TCP), RabbitMQ(AMQP), XML(EAI) |
+| 데이터베이스 | PostgreSQL, MySQL, MariaDB, Flyway |
+| 모니터링 | Micrometer, Prometheus, Alertmanager, Grafana |
+| 프론트·3D | HTML/JS(STOMP.js) 대시보드, Unity 2022.3(C#, NativeWebSocket) |
+| 빌드·테스트 | Gradle 8.14.3, JUnit 5, Testcontainers, xUnit(.NET), GitHub Actions |
+| 인프라 | Docker Compose, PowerShell 실행 스크립트 |
+
+## 7. AI 활용 방식 및 프로젝트 범위
+이 저장소는 **개인 포트폴리오 프로젝트**입니다. 상용 서비스나 회사 업무 산출물이 아니며, 실제 공장 장비 대신 시뮬레이터로 동작을 재현합니다.
+
+구현에는 **Claude Opus 등 AI 코딩 도구(GitHub Copilot 에이전트)** 를 적극적으로 활용했습니다.
+
+| 구분 | 본인 수행 | AI 활용 |
+|---|---|---|
+| 요구사항·범위 | 채용공고 기술 스택 분석, 기능 범위·우선순위 결정, [요구사항정의서](문서/요구사항정의서.md) 검토 | 초안 정리 |
+| 설계 | 모듈 분리, 데이터 흐름(MQ·Outbox·DLQ), DB 3종 역할 분담, 전문·인터페이스 규격 결정 및 검토 | 설계 문서·ERD·인터페이스 정의서 초안 작성 |
+| 구현 | 작업 지시, 생성 코드 리뷰, 수정 방향 결정 | 코드·테스트·스크립트·문서 생성 및 수정 |
+| 검증 | 로컬 전체 스택 실행, 대시보드·Unity 동작 확인, 테스트 결과·CI 확인, 보안 점검 항목 반영 결정 | 테스트 작성, 빌드 실패 원인 분석 |
+
+- AI가 생성한 코드도 모두 빌드·테스트(JUnit, Testcontainers 통합 테스트, xUnit)와 실행으로 확인한 뒤 반영했습니다.
+- 다루지 않은 범위: 실제 RFID/PLC 하드웨어 연동, 이중화·고가용성, 운영 배포(Kubernetes 등), 부하 테스트, WebGL 빌드 실행.
+
+## 8. 설계 문서
+| 문서 | 내용 |
+|---|---|
+| [설계문서](문서/설계문서.md) | 아키텍처, 모듈 설계, 메시지 흐름, 보안 |
+| [요구사항정의서](문서/요구사항정의서.md) | 기능·비기능 요구사항 |
+| [인터페이스정의서](문서/인터페이스정의서.md) | TCP 전문, MQ 메시지, REST/STOMP, EAI XML |
+| [ERD](문서/ERD.md) | tag_db / mes_db / ops_db 스키마 |
+| [운영매뉴얼](문서/운영매뉴얼.md) | 기동·점검·장애 대응 |
+| [unity-twin/README](unity-twin/README.md) | Unity 디지털 트윈 실행·구조·한계 |
+
+## 9. 테스트 및 실행 방법
+
+### 사전 설치
 - JDK 21 (Eclipse Temurin), Git, Docker Desktop(WSL2), DBeaver Community
 - 주요 버전: Spring Boot 4.1.3, Gradle 8.14.3 (Wrapper 포함)
 
-## 실행 순서 (PowerShell)
+### 테스트
 ```powershell
-# 1. 환경변수 로드 (infra\.env 없으면 .env.example 복사 후 값 수정)
-. .\scripts\load-env.ps1
-
-# 2. 인프라 기동 (PostgreSQL, MySQL, MariaDB, RabbitMQ, Prometheus, Alertmanager, Grafana)
-docker compose -f infra\docker-compose.yml --env-file infra\.env up -d
-
-# 3. 빌드 / 테스트
 cd backend
 .\gradlew.bat build                 # 단위 테스트
-.\gradlew.bat test -Pintegration    # Testcontainers 통합 테스트 (Docker 필요)
+.\gradlew.bat build -Pintegration   # + Testcontainers 통합 테스트 (Docker 필요, CI와 동일)
+dotnet test "..\unity-twin\Tests~\TwinCore.Tests"   # Unity Core xUnit 테스트
+```
+GitHub Actions([`ci.yml`](.github/workflows/ci.yml))가 `main`/`develop` push와 PR마다 `./gradlew build -Pintegration`을 실행하고 테스트 리포트를 아티팩트로 올립니다.
 
-# 4. 전체 서비스 + 시뮬레이터 기동 / 중지 (저장소 루트에서)
-cd ..
+### 실행 순서 (PowerShell, 저장소 루트)
+```powershell
+# 1. infra\.env 생성 (모든 비밀번호·토큰을 강한 무작위 값으로 채움, 최초 1회)
+powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1
+
+# 2. 환경변수 로드
+. .\scripts\load-env.ps1
+
+# 3. 인프라 기동 (PostgreSQL, MySQL, MariaDB, RabbitMQ, Prometheus, Alertmanager, Grafana)
+docker compose -f infra\docker-compose.yml --env-file infra\.env up -d
+
+# 4. 빌드
+cd backend; .\gradlew.bat build; cd ..
+
+# 5. 전체 서비스 + 시뮬레이터 기동 / 중지
 .\scripts\start-all.ps1 -WithSimulator
 .\scripts\stop-all.ps1
 ```
 
 기동 후 확인
-- 웹 대시보드: http://localhost:8080/ (공장 맵·수리 구역, 설비, 알람, 검사 판정 실시간 / 로그인 후 공정 실적, KPI)
+- 웹 대시보드: http://localhost:8080/ → `admin`으로 **로그인하면** 실시간(WebSocket) 수신이 시작됩니다(공장 맵·수리 구역, 설비, 알람, 검사 판정 / 공정 실적, KPI).
 - Swagger: http://localhost:8080/swagger-ui.html (`POST /api/auth/token`으로 토큰 발급 후 Authorize)
-- Grafana: http://localhost:3000 → SmartFactory / SmartFactory Overview
+- Grafana: http://localhost:3000 (`GRAFANA_USER`/`GRAFANA_PASSWORD`) → SmartFactory / SmartFactory Overview
 - 점검 수동 실행: `Invoke-RestMethod -Method Post 'http://localhost:8082/api/inspections/run?type=DAILY'` (주간: `type=WEEKLY`)
 - Alertmanager: http://localhost:9093 (발생 알람은 core-api 알람 목록에 `PROMETHEUS`로 등록)
 - 시뮬레이터 검사 시나리오: `app.simulator.ng-probability`(기본 0.3), `terminal-id`(PDA-01), `judge-delay-ticks`, `repair-ticks`
@@ -54,10 +217,12 @@ cd ..
 
 계정: `admin`(ADMIN, OPERATOR) / `operator`(OPERATOR). 비밀번호와 JWT 서명키는 `infra\.env`의 `APP_ADMIN_PASSWORD`, `APP_OPERATOR_PASSWORD`, `JWT_SECRET`.
 
-## 포트
+### 포트
+Docker 인프라 포트는 기본적으로 `127.0.0.1`에만 바인딩됩니다(`SF_BIND_ADDR`로 변경 가능).
+
 | 대상 | 포트 |
 |---|---|
-| core-api | 8080 (Swagger: /swagger-ui.html) |
+| core-api | 8080 (Swagger: /swagger-ui.html, WebSocket: /ws) |
 | eai-hub | 8081 |
 | batch-monitor | 8082 |
 | plc-connector | 8083 |
@@ -66,3 +231,10 @@ cd ..
 | PostgreSQL / MySQL / MariaDB | 5432 / 3306 / 3307 |
 | RabbitMQ / 관리 콘솔 | 5672 / 15672 |
 | Prometheus / Alertmanager / Grafana | 9090 / 9093 / 3000 |
+
+### 보안 설정
+- **기본 비밀번호 없음**: DB·MQ·Grafana 비밀번호, `JWT_SECRET`, `APP_ADMIN_PASSWORD`/`APP_OPERATOR_PASSWORD`, `ALERT_WEBHOOK_TOKEN`, `EAI_INBOUND_KEY`에 하드코딩 기본값이 없습니다. 값이 없으면 docker compose와 각 서비스가 기동 시 실패합니다(fail-fast). 특히 JWT 서명키(32자↑), 관리자·운영자 비밀번호(12자↑), webhook 토큰·EAI 인바운드 키(16자↑)는 길이가 짧거나 `change_me`·과거 공개 기본값이면 서비스가 기동을 거부합니다.
+- **과거 기본값 주의**: 이전 커밋에는 개발용 기본값(`admin1234!`, `operator1234!`, `change_me`, `local-dev-*` 토큰 등)이 남아 있습니다. 과거 버전으로 배포한 환경이 있다면 **모든 비밀번호·토큰을 즉시 교체**해야 합니다.
+- **WebSocket**: STOMP CONNECT 시 `Authorization: Bearer <JWT>`가 필요하고(`WS_REQUIRE_AUTH`), 허용 Origin은 `WS_ALLOWED_ORIGINS`(기본 `http://localhost:8080,http://127.0.0.1:8080`)로 제한합니다. 클라이언트는 `/topic/**` 구독만 가능하고 SEND는 거부됩니다.
+- **포트 노출**: DB, RabbitMQ 관리 콘솔, Prometheus, Grafana 등은 로컬(`127.0.0.1`)에서만 접근됩니다. 외부 공개가 필요하면 `SF_BIND_ADDR`를 지정하고 방화벽·리버스 프록시로 제한하세요.
+- 기존에 과거 기본 비밀번호로 만든 로컬 Docker 볼륨이 있다면, 새 `.env`와 비밀번호가 달라 DB 접속이 실패합니다. 이때는 `docker compose -f infra\docker-compose.yml --env-file infra\.env down -v`로 볼륨을 초기화하세요(데이터 삭제).

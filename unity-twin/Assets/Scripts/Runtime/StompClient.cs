@@ -42,6 +42,9 @@ namespace SmartFactory.Twin
         public event Action Connected;
         public event Action Disconnected;
 
+        /// <summary>CONNECT 시 보낼 JWT (없으면 null). 서버가 인증을 요구하면 로그인 전에는 ERROR 로 거부된다.</summary>
+        public Func<string> TokenProvider { get; set; }
+
         public StompClient(string url)
         {
             this.url = url;
@@ -86,6 +89,30 @@ namespace SmartFactory.Twin
             State = ConnectionState.Disconnected;
         }
 
+        /// <summary>인증 정보가 바뀌었을 때(로그인 직후) 백오프를 무시하고 즉시 다시 연결한다.</summary>
+        public void Reconnect()
+        {
+            if (closed) return;
+            var ws = socket;
+            bool wasConnected = State == ConnectionState.Connected;
+            socket = null;
+            State = ConnectionState.Disconnected;
+            backoff = MinBackoff;
+            reconnectAt = now;
+            if (ws != null)
+            {
+                try
+                {
+                    _ = ws.Close();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"STOMP 재연결 중 오류: {e.Message}");
+                }
+            }
+            if (wasConnected) Disconnected?.Invoke();
+        }
+
         private void Open()
         {
             WebSocket ws;
@@ -105,7 +132,7 @@ namespace SmartFactory.Twin
             State = ConnectionState.Connecting;
             ws.OnOpen += () => pending.Enqueue(() =>
             {
-                if (socket == ws) Send(StompFrame.Connect(host));
+                if (socket == ws) Send(StompFrame.Connect(host, bearerToken: TokenProvider?.Invoke()));
             });
             ws.OnMessage += bytes =>
             {

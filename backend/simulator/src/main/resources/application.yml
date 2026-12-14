@@ -25,4 +25,4 @@ app:
       enabled: true
       core-api-url: ${CORE_API_URL:http://localhost:8080}
       username: admin
-      password: ${APP_ADMIN_PASSWORD:admin1234!}
+      password: ${APP_ADMIN_PASSWORD}
