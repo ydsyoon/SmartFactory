@@ -96,5 +96,15 @@ namespace TwinCore.Tests
         {
             Assert.Equal(expected, TwinOptions.HttpBase(ws));
         }
+
+        [Theory]
+        [InlineData("ws://localhost:8080/ws", "ws://127.0.0.1:8080/ws")]
+        [InlineData("ws://LOCALHOST:8080/mes/ws", "ws://127.0.0.1:8080/mes/ws")]
+        [InlineData("wss://mes.example.com/ws", "wss://mes.example.com/ws")]
+        [InlineData("not a url", "not a url")]
+        public void Socket_url_avoids_dns_lookup_for_localhost(string ws, string expected)
+        {
+            Assert.Equal(expected, TwinOptions.SocketUrl(ws));
+        }
     }
 }

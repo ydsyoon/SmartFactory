@@ -91,7 +91,7 @@ namespace SmartFactory.Twin
             WebSocket ws;
             try
             {
-                ws = new WebSocket(url, "v12.stomp");
+                ws = new WebSocket(TwinOptions.SocketUrl(url), "v12.stomp");
             }
             catch (Exception e)
             {
@@ -112,7 +112,11 @@ namespace SmartFactory.Twin
                 string text = Encoding.UTF8.GetString(bytes);
                 pending.Enqueue(() => OnText(ws, text));
             };
-            ws.OnError += err => pending.Enqueue(() => LastError = err);
+            ws.OnError += err => pending.Enqueue(() =>
+            {
+                if (err != LastError) Debug.LogWarning($"STOMP 연결 오류 {url}: {err}");
+                LastError = err;
+            });
             ws.OnClose += code => pending.Enqueue(() => OnClosed(ws, code));
             _ = ws.Connect();
         }

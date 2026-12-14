@@ -47,5 +47,16 @@ namespace SmartFactory.Twin.Core
             if (path.EndsWith("/ws", StringComparison.Ordinal)) path = path.Substring(0, path.Length - 3);
             return scheme + "://" + uri.Authority + path;
         }
+
+        /// <summary>
+        /// WebSocket 접속용 URL. Unity Mono 의 Dns 조회는 Windows 호스트명 등에 비ASCII(한글)가 있으면
+        /// "Illegal byte sequence" 로 실패하므로 localhost 는 127.0.0.1 로 바꿔 DNS 조회를 피한다.
+        /// </summary>
+        public static string SocketUrl(string wsUrl)
+        {
+            if (!Uri.TryCreate(wsUrl, UriKind.Absolute, out var uri)) return wsUrl;
+            if (!string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)) return wsUrl;
+            return new UriBuilder(uri) { Host = "127.0.0.1" }.Uri.ToString();
+        }
     }
 }

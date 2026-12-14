@@ -33,6 +33,9 @@ namespace SmartFactory.Twin
         private double offlineSince;
         private double nextKpi;
         private CameraRig rig;
+        private const double CountLogSeconds = 10;
+        private readonly SortedDictionary<string, int> liveCounts = new SortedDictionary<string, int>();
+        private double nextCountLog;
 
         public static FactoryTwin Instance { get; private set; }
 
@@ -140,6 +143,7 @@ namespace SmartFactory.Twin
                 foreach (var msg in demo.Update(now)) State.Apply(msg, now);
             }
             State.PruneStale(now);
+            LogLiveCounts();
 
             if (!DemoActive && Rest.LoggedIn && now >= nextKpi)
             {
@@ -234,10 +238,20 @@ namespace SmartFactory.Twin
             if (stomp != null) return;
             stomp = new StompClient(Options.ServerUrl);
             stomp.Connected += OnStompConnected;
-            stomp.Subscribe("/topic/locations", body => OnLive<LocationMessage>(body));
-            stomp.Subscribe("/topic/equipments", body => OnLive<EquipmentMessage>(body));
-            stomp.Subscribe("/topic/inspections", body => OnLive<InspectionMessage>(body));
-            stomp.Subscribe("/topic/alarms", body => OnLive<AlarmMessage>(body));
+            stomp.Subscribe("/topic/locations", body => OnLive<LocationMessage>("locations", body));
+            stomp.Subscribe("/topic/equipments", body => OnLive<EquipmentMessage>("equipments", body));
+            stomp.Subscribe("/topic/inspections", body => OnLive<InspectionMessage>("inspections", body));
+            stomp.Subscribe("/topic/alarms", body => OnLive<AlarmMessage>("alarms", body));
+        }
+
+        private void LogLiveCounts()
+        {
+            if (now < nextCountLog) return;
+            nextCountLog = now + CountLogSeconds;
+            if (liveCounts.Count == 0) return;
+            var parts = new List<string>();
+            foreach (var kv in liveCounts) parts.Add($"{kv.Key}={kv.Value}");
+            Debug.Log($"[Twin] 실시간 수신 누계 {string.Join(", ", parts)} / 차량 {State.Vehicles.Count}대");
         }
 
         private void OnStompConnected()
@@ -248,11 +262,13 @@ namespace SmartFactory.Twin
             if (Rest.LoggedIn) StartCoroutine(Rest.FetchEquipments(LoadEquipmentViews));
         }
 
-        private void OnLive<T>(string body) where T : class
+        private void OnLive<T>(string topic, string body) where T : class
         {
             if (DemoActive) return;
             var msg = JsonUtility.FromJson<T>(body);
-            if (msg != null) State.Apply(msg, now);
+            if (msg == null) return;
+            State.Apply(msg, now);
+            liveCounts[topic] = liveCounts.TryGetValue(topic, out var n) ? n + 1 : 1;
         }
 
         private void StartDemo()

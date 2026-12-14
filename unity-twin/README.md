@@ -6,8 +6,9 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 > **검증 범위** (Unity 2022.3.62f3, Windows)
 > - 배치 모드로 프로젝트를 임포트했고 Core·Runtime·Editor 어셈블리가 오류 없이 컴파일됐습니다. NativeWebSocket 패키지도 정상적으로 받아졌습니다.
 > - `TwinBuild.BuildWindows`로 Windows 플레이어를 빌드했습니다. 실행 파일을 데모 모드로 실행해 공장 맵, 차량, 설비 램프, 알람, HUD(한글)가 표시되는 것을 확인했습니다. 플레이어 로그에 예외는 없었습니다.
-> - Unity 비의존 로직(Core)은 xUnit 30개 테스트로 검증했습니다.
-> - 실시간(core-api 연결) 모드, WebGL 빌드, Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
+> - Unity 비의존 로직(Core)은 xUnit 34개 테스트로 검증했습니다.
+> - 실시간 모드: Windows 플레이어를 `-twinMode live`로 실행해 core-api STOMP에 연결(HUD `LIVE`)했습니다. `/topic/locations·equipments·inspections·alarms` 수신 누계가 플레이어 로그에 10초마다 남고, 차량 이동, NG → 수리, 설비 알람, REST 로그인·KPI가 표시되는 것을 확인했습니다.
+> - WebGL 빌드와 Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
 
 ## 주요 기능
 | 기능 | 내용 |
@@ -90,7 +91,8 @@ dotnet test "unity-twin\Tests~\TwinCore.Tests"
 - `FactoryLayout`과 `backend/core-api` 마이그레이션 SQL의 구역·설비 좌표 일치
 
 ## 한계
-- 실시간 모드와 WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고).
+- WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고).
+- Windows에서 Unity Mono의 DNS 조회는 호스트명 등에 한글(비ASCII)이 있으면 `Illegal byte sequence`로 실패합니다(WebSocket 오류: `Unable to connect to the remote server`). 그래서 `localhost`는 `127.0.0.1`로 바꿔 접속합니다(`TwinOptions.SocketUrl`). 원격 서버에 연결할 때도 같은 오류가 나면 `-twinServer`에 IP 주소를 지정합니다.
 - 머티리얼은 프리미티브의 Standard 셰이더를 복제해 씁니다. 그래서 `ProjectSettings/GraphicsSettings.asset`의 Always Included Shaders에 Standard가 들어 있어야 합니다. 빠지면 플레이어 빌드에서 마젠타로 표시됩니다.
 - WebGL 빌드에서는 OS 폰트를 쓸 수 없어 한글 라벨이 깨질 수 있습니다. 필요하면 한글 TTF를 `Assets/Resources`에 넣고 `TwinVisuals`에서 불러와야 합니다.
 - 차량과 설비는 프리미티브 도형입니다. 실제 3D 모델(FBX)로 바꾸려면 `VehicleMarker`/`EquipmentMarker`의 생성부를 교체합니다.
