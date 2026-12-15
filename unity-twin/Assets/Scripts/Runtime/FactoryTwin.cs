@@ -5,14 +5,11 @@ using UnityEngine;
 
 namespace SmartFactory.Twin
 {
-    /// <summary>
-    /// 디지털트윈 진입점. 공장을 절차적으로 만들고, core-api STOMP(/topic/locations·equipments·inspections·alarms)를
-    /// 구독해 TwinState 에 반영한 뒤 차량/설비 마커를 갱신한다.
-    /// Auto 모드에서 서버 연결이 안 되면 오프라인 데모 피드로 같은 화면을 보여준다.
-    /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class FactoryTwin : MonoBehaviour
     {
+        public const string DeltaTopic = "/topic/twin/delta";
+
         [Tooltip("core-api STOMP WebSocket 엔드포인트")]
         public string serverUrl = "ws://localhost:8080/ws";
         public FeedMode mode = FeedMode.Auto;
@@ -22,6 +19,10 @@ namespace SmartFactory.Twin
         public float autoDemoDelay = 4f;
         [Tooltip("로그인 후 품질 KPI 자동 갱신 주기(초)")]
         public float kpiRefreshSeconds = 30f;
+        [Tooltip("로그인 후 명령 목록 갱신 주기(초)")]
+        public float commandRefreshSeconds = 5f;
+        [Tooltip("히트맵 셀 크기(m)")]
+        public float heatmapCell = 4f;
         public string username = "operator";
 
         private readonly Dictionary<string, VehicleMarker> vehicles = new Dictionary<string, VehicleMarker>();
@@ -32,27 +33,75 @@ namespace SmartFactory.Twin
         private double now;
         private double offlineSince;
         private double nextKpi;
+        private double nextCommands;
+        private double nextVisual;
+        private double nextSnapshotTry;
+        private double lastHeatTick = double.NaN;
+        private bool snapshotInFlight;
+        private bool deltaInFlight;
+        private bool deltaMode;
+        private bool deltaUnsupported;
+        private bool wasConnected;
         private CameraRig rig;
+        private HeatmapOverlay heatmapOverlay;
         private const double CountLogSeconds = 10;
         private readonly SortedDictionary<string, int> liveCounts = new SortedDictionary<string, int>();
         private double nextCountLog;
+        private readonly Dictionary<string, IReadOnlyList<CauseHypothesis>> rcaCache = new Dictionary<string, IReadOnlyList<CauseHypothesis>>();
+        private double rcaAt = double.NegativeInfinity;
 
         public static FactoryTwin Instance { get; private set; }
 
         public TwinState State { get; } = new TwinState();
+        public TwinTimeline Timeline { get; private set; }
+        public LineAnalytics Analytics { get; } = new LineAnalytics();
+        public RootCauseAnalyzer Rca { get; } = new RootCauseAnalyzer();
+        public HeatmapGrid Heatmap { get; private set; }
+        public DeltaSequencer Sequencer { get; private set; }
+        public TwinSyncAdapter SyncAdapter { get; private set; }
         public TwinOptions Options { get; private set; }
         public TwinRestClient Rest { get; private set; }
         public StompClient Stomp => stomp;
         public bool DemoActive => demo != null;
         public FeedMode Mode => Options.Mode;
         public string SelectedTag { get; private set; }
+        public string SelectedEquip { get; private set; }
         public bool HudVisible { get; set; } = true;
         public double Now => now;
+        public double ViewTime => Timeline.Mode == TimelineMode.Live ? now : Timeline.Playhead;
+        public bool DeltaSynced => deltaMode && Sequencer.Phase != SyncPhase.NeedsSnapshot;
+        public TwinCommandView[] CommandViews { get; private set; } = Array.Empty<TwinCommandView>();
+        public string CommandMessage { get; private set; }
+        public bool CommandBusy { get; private set; }
+
+        public bool HeatmapVisible
+        {
+            get => heatmapOverlay != null && heatmapOverlay.Visible;
+            set
+            {
+                if (heatmapOverlay != null) heatmapOverlay.Visible = value;
+            }
+        }
 
         public VehicleState SelectedVehicle =>
             SelectedTag != null && State.Vehicles.TryGetValue(SelectedTag, out var v) ? v : null;
 
-        /// <summary>화면 상단에 표시할 데이터 소스 상태</summary>
+        public string SyncLabel
+        {
+            get
+            {
+                if (DemoActive) return "로컬 시뮬레이션";
+                if (deltaUnsupported) return "레거시 토픽(델타 미지원)";
+                if (!deltaMode) return Rest.LoggedIn ? "스냅샷 대기" : "레거시 토픽";
+                switch (Sequencer.Phase)
+                {
+                    case SyncPhase.Synced: return $"델타 동기화 seq {Sequencer.LastSeq}";
+                    case SyncPhase.CatchingUp: return $"갭 복구 중 seq {Sequencer.LastSeq} (+{Sequencer.PendingCount})";
+                    default: return "스냅샷 재동기화";
+                }
+            }
+        }
+
         public string SourceLabel
         {
             get
@@ -81,15 +130,24 @@ namespace SmartFactory.Twin
             Options.ApplyArgs(Environment.GetCommandLineArgs());
             Rest = new TwinRestClient(TwinOptions.HttpBase(Options.ServerUrl));
 
+            Timeline = new TwinTimeline(State, Analytics.Observe);
+            Timeline.Rebuilt += OnTimelineRebuilt;
+            Heatmap = new HeatmapGrid(FactoryLayout.Width, FactoryLayout.Depth, Mathf.Max(1f, heatmapCell));
+            SyncAdapter = new TwinSyncAdapter(msg => Timeline.Ingest(msg, now));
+            Sequencer = new DeltaSequencer(SyncAdapter.ApplyFrame);
+
             equipments = FactoryBuilder.Build(transform, scale);
             vehicleRoot = new GameObject("Vehicles").transform;
             vehicleRoot.SetParent(transform, false);
+            heatmapOverlay = HeatmapOverlay.Create(transform, Heatmap, scale);
+            heatmapOverlay.Visible = false;
             FactoryBuilder.EnsureLight();
             SetupCamera();
 
             State.VehicleChanged += OnVehicleChanged;
             State.VehicleRemoved += OnVehicleRemoved;
             State.EquipmentChanged += OnEquipmentChanged;
+            State.CommandChanged += _ => nextCommands = 0;
             foreach (var e in State.Equipments.Values) OnEquipmentChanged(e);
 
             if (GetComponent<TwinHud>() == null) gameObject.AddComponent<TwinHud>();
@@ -136,13 +194,21 @@ namespace SmartFactory.Twin
 
             bool connected = stomp != null && stomp.State == StompClient.ConnectionState.Connected;
             if (connected) offlineSince = now;
+            if (wasConnected && !connected && deltaMode) Sequencer.RequireSnapshot();
+            wasConnected = connected;
             if (Options.Mode == FeedMode.Auto && !DemoActive && !connected && now - offlineSince >= autoDemoDelay) StartDemo();
 
             if (demo != null)
             {
-                foreach (var msg in demo.Update(now)) State.Apply(msg, now);
+                foreach (var msg in demo.Update(now)) Timeline.Ingest(msg, now);
             }
-            State.PruneStale(now);
+            if (!DemoActive && connected && Rest.LoggedIn) PumpDelta();
+
+            State.AutoPrune = !deltaMode;
+            Timeline.Tick(now);
+            Timeline.AdvanceReplay(Time.unscaledDeltaTime);
+            UpdateHeatmap();
+            UpdateVisuals();
             LogLiveCounts();
 
             if (!DemoActive && Rest.LoggedIn && now >= nextKpi)
@@ -150,19 +216,140 @@ namespace SmartFactory.Twin
                 nextKpi = now + kpiRefreshSeconds;
                 StartCoroutine(Rest.FetchKpi());
             }
+            if (!DemoActive && Rest.LoggedIn && now >= nextCommands)
+            {
+                nextCommands = now + commandRefreshSeconds;
+                StartCoroutine(Rest.FetchCommands(list => CommandViews = list));
+            }
 
-            HandleSelection();
+            HandleInput();
         }
 
-        private void HandleSelection()
+        private void PumpDelta()
+        {
+            if (deltaUnsupported) return;
+            if (Sequencer.Phase == SyncPhase.NeedsSnapshot)
+            {
+                if (!snapshotInFlight && now >= nextSnapshotTry) RequestSnapshot();
+                return;
+            }
+            var from = Sequencer.CatchUpFrom(now);
+            if (from.HasValue && !deltaInFlight)
+            {
+                deltaInFlight = true;
+                StartCoroutine(Rest.FetchDelta(from.Value, page =>
+                {
+                    deltaInFlight = false;
+                    Sequencer.ApplyPage(page, now);
+                }, status =>
+                {
+                    deltaInFlight = false;
+                    if (status == 410)
+                    {
+                        Debug.Log("[Twin] 델타 이력 만료(410) → 스냅샷 재동기화");
+                        Sequencer.RequireSnapshot();
+                    }
+                    else
+                    {
+                        Sequencer.CatchUpFailed();
+                    }
+                }));
+            }
+        }
+
+        private void RequestSnapshot()
+        {
+            snapshotInFlight = true;
+            nextSnapshotTry = now + 3;
+            StartCoroutine(Rest.FetchSnapshot(LoadSnapshot, status =>
+            {
+                snapshotInFlight = false;
+                if (status == 404)
+                {
+                    deltaUnsupported = true;
+                    Debug.Log("[Twin] 서버가 트윈 동기화 API를 제공하지 않음 → 레거시 토픽 사용");
+                }
+            }));
+        }
+
+        private void LoadSnapshot(TwinSnapshot snapshot)
+        {
+            snapshotInFlight = false;
+            if (DemoActive) return;
+            ResetTwin();
+            deltaMode = true;
+            State.AutoPrune = false;
+            SyncAdapter.LoadSnapshot(snapshot);
+            Sequencer.LoadSnapshot(snapshot.seq);
+            int count = snapshot.entities != null ? snapshot.entities.Length : 0;
+            Debug.Log($"[Twin] 스냅샷 적용 seq={snapshot.seq} 엔티티 {count}개");
+        }
+
+        private void ResetTwin()
+        {
+            Timeline.Clear();
+            State.Clear();
+            Analytics.Reset();
+            Heatmap.Clear();
+            rcaCache.Clear();
+            lastHeatTick = double.NaN;
+        }
+
+        private void OnTimelineRebuilt()
+        {
+            Analytics.Reset();
+            rcaCache.Clear();
+        }
+
+        private void UpdateHeatmap()
+        {
+            if (Timeline.Mode != TimelineMode.Live)
+            {
+                lastHeatTick = double.NaN;
+                return;
+            }
+            if (!double.IsNaN(lastHeatTick))
+            {
+                double dt = Math.Min(1.0, now - lastHeatTick);
+                Heatmap.Accumulate(State, dt);
+                Heatmap.Decay(dt);
+            }
+            lastHeatTick = now;
+        }
+
+        private void UpdateVisuals()
+        {
+            if (now < nextVisual) return;
+            nextVisual = now + 0.5;
+            double t = ViewTime;
+            foreach (var kv in vehicles)
+            {
+                if (State.Vehicles.TryGetValue(kv.Key, out var v)) kv.Value.SetStale(State.IsStale(v, t));
+            }
+            foreach (var kv in equipments)
+            {
+                if (!State.Equipments.TryGetValue(kv.Key, out var e)) continue;
+                kv.Value.SetStale(State.IsStale(e, t));
+                var oee = Analytics.Oee(kv.Key, t);
+                kv.Value.SetExtra(oee.Availability > 0 ? $"OEE {oee.Oee * 100:0}%" : null);
+            }
+        }
+
+        private void HandleInput()
         {
             if (TwinInput.KeyDown(TwinKey.Escape))
             {
                 GUIUtility.keyboardControl = 0;
                 Select(null);
+                SelectEquipment(null);
             }
             if (TwinInput.TypingInGui) return;
             if (TwinInput.KeyDown(TwinKey.H)) HudVisible = !HudVisible;
+            if (TwinInput.KeyDown(TwinKey.Space))
+            {
+                if (Timeline.Mode == TimelineMode.Live) Timeline.Seek(now - 1);
+                Timeline.Paused = !Timeline.Paused;
+            }
             if (TwinInput.KeyDown(TwinKey.F) && SelectedTag != null && vehicles.TryGetValue(SelectedTag, out var followed))
             {
                 rig.Follow = followed.transform;
@@ -174,12 +361,15 @@ namespace SmartFactory.Twin
             if (cam == null) return;
             if (Physics.Raycast(cam.ScreenPointToRay(mouse), out var hit, 10000f))
             {
-                var marker = hit.collider.GetComponentInParent<VehicleMarker>();
-                Select(marker != null ? marker.TagId : null);
+                var vm = hit.collider.GetComponentInParent<VehicleMarker>();
+                var em = vm == null ? hit.collider.GetComponentInParent<EquipmentMarker>() : null;
+                Select(vm != null ? vm.TagId : null);
+                SelectEquipment(em != null ? em.EquipId : null);
             }
             else
             {
                 Select(null);
+                SelectEquipment(null);
             }
         }
 
@@ -191,7 +381,69 @@ namespace SmartFactory.Twin
             else if (rig != null) rig.Follow = null;
         }
 
-        /// <summary>HUD 의 모드 전환 버튼</summary>
+        public void SelectEquipment(string equipId)
+        {
+            if (SelectedEquip != null && equipments.TryGetValue(SelectedEquip, out var prev)) prev.SetSelected(false);
+            SelectedEquip = equipId != null && equipments.ContainsKey(equipId) ? equipId : null;
+            if (SelectedEquip != null) equipments[SelectedEquip].SetSelected(true);
+        }
+
+        public IReadOnlyList<CauseHypothesis> Diagnose(string equipId)
+        {
+            if (string.IsNullOrEmpty(equipId)) return Array.Empty<CauseHypothesis>();
+            if (now - rcaAt > 1)
+            {
+                rcaCache.Clear();
+                rcaAt = now;
+            }
+            if (!rcaCache.TryGetValue(equipId, out var list))
+            {
+                list = Rca.Analyze(State, Analytics, equipId, ViewTime);
+                rcaCache[equipId] = list;
+            }
+            return list;
+        }
+
+        public string FocusEquipment()
+        {
+            if (SelectedEquip != null) return SelectedEquip;
+            for (int i = 0; i < State.Alarms.Count; i++)
+            {
+                var src = State.Alarms[i].Source;
+                if (src != null && State.Equipments.ContainsKey(src)) return src;
+            }
+            foreach (var e in State.Equipments.Values)
+            {
+                if (e.Status == "ALARM") return e.EquipId;
+            }
+            return null;
+        }
+
+        public WhatIfScenario BaselineScenario()
+        {
+            double jph = Analytics.ThroughputPerHour(ViewTime);
+            double interval = jph > 1 ? 3600.0 / jph : 7.0;
+            double ng = State.OkCount + State.NgCount >= 10 ? State.NgRate : 0.3;
+            var sc = WhatIfScenario.FromAnalytics(Analytics, interval, ng);
+            double sum = 0;
+            int sampled = 0;
+            for (int i = 0; i < LineAnalytics.MainZones.Length; i++)
+            {
+                if (Analytics.StageSampleCount(LineAnalytics.MainZones[i]) == 0) continue;
+                sum += sc.CycleSeconds[i];
+                sampled++;
+            }
+            if (sampled > 0)
+            {
+                for (int i = 0; i < LineAnalytics.MainZones.Length; i++)
+                {
+                    if (Analytics.StageSampleCount(LineAnalytics.MainZones[i]) == 0) sc.CycleSeconds[i] = sum / sampled;
+                }
+            }
+            sc.HorizonSeconds = 2 * 3600;
+            return sc;
+        }
+
         public void SetMode(FeedMode next)
         {
             if (next == Options.Mode) return;
@@ -218,10 +470,22 @@ namespace SmartFactory.Twin
             StartCoroutine(Rest.Login(user, password, () =>
             {
                 nextKpi = 0;
-                // 로그인 전 연결은 서버가 거부(인증 필요)하므로 토큰을 실어 바로 다시 연결한다.
+                nextCommands = 0;
+                deltaUnsupported = false;
                 if (stomp != null && stomp.State != StompClient.ConnectionState.Connected) stomp.Reconnect();
-                if (!DemoActive) StartCoroutine(Rest.FetchEquipments(LoadEquipmentViews));
+                if (!DemoActive && !deltaMode) StartCoroutine(Rest.FetchEquipments(LoadEquipmentViews));
             }));
+        }
+
+        public void Logout()
+        {
+            Rest.Logout();
+            CommandViews = Array.Empty<TwinCommandView>();
+            if (deltaMode)
+            {
+                deltaMode = false;
+                Sequencer.RequireSnapshot();
+            }
         }
 
         public void RefreshKpi()
@@ -229,9 +493,45 @@ namespace SmartFactory.Twin
             if (Rest.LoggedIn) StartCoroutine(Rest.FetchKpi());
         }
 
+        public void RequestCommand(string equipId, string command, string reason)
+        {
+            if (CommandBusy) return;
+            CommandBusy = true;
+            StartCoroutine(Rest.RequestCommand(equipId, command, reason,
+                v => CommandDone($"요청 등록 {v?.id} ({v?.status}) · 다른 관리자 승인 필요"), CommandFailed));
+        }
+
+        public void ApproveCommand(string id)
+        {
+            if (CommandBusy) return;
+            CommandBusy = true;
+            StartCoroutine(Rest.ApproveCommand(id, v => CommandDone($"승인 {v?.id} → {v?.status}"), CommandFailed));
+        }
+
+        public void RejectCommand(string id, string reason)
+        {
+            if (CommandBusy) return;
+            CommandBusy = true;
+            StartCoroutine(Rest.RejectCommand(id, reason, v => CommandDone($"반려 {v?.id} → {v?.status}"), CommandFailed));
+        }
+
+        private void CommandDone(string message)
+        {
+            CommandBusy = false;
+            CommandMessage = message;
+            nextCommands = 0;
+        }
+
+        private void CommandFailed(string message)
+        {
+            CommandBusy = false;
+            CommandMessage = message;
+            nextCommands = 0;
+        }
+
         private void LoadEquipmentViews(EquipmentView[] views)
         {
-            if (DemoActive) return;
+            if (DemoActive || deltaMode) return;
             foreach (var v in views) State.Apply(v);
         }
 
@@ -244,6 +544,7 @@ namespace SmartFactory.Twin
             stomp.Subscribe("/topic/equipments", body => OnLive<EquipmentMessage>("equipments", body));
             stomp.Subscribe("/topic/inspections", body => OnLive<InspectionMessage>("inspections", body));
             stomp.Subscribe("/topic/alarms", body => OnLive<AlarmMessage>("alarms", body));
+            stomp.Subscribe(DeltaTopic, OnDelta);
         }
 
         private void LogLiveCounts()
@@ -253,30 +554,52 @@ namespace SmartFactory.Twin
             if (liveCounts.Count == 0) return;
             var parts = new List<string>();
             foreach (var kv in liveCounts) parts.Add($"{kv.Key}={kv.Value}");
-            Debug.Log($"[Twin] 실시간 수신 누계 {string.Join(", ", parts)} / 차량 {State.Vehicles.Count}대");
+            Debug.Log($"[Twin] 실시간 수신 누계 {string.Join(", ", parts)} / 차량 {State.Vehicles.Count}대 / {SyncLabel}");
         }
 
         private void OnStompConnected()
         {
             Debug.Log($"[Twin] STOMP 연결: {stomp.Url}");
-            // Auto 모드에서 서버가 살아나면 데모를 끄고 실시간으로 돌아간다.
             if (Options.Mode != FeedMode.Demo && DemoActive) StopDemo();
-            if (Rest.LoggedIn) StartCoroutine(Rest.FetchEquipments(LoadEquipmentViews));
+            Sequencer.RequireSnapshot();
+            nextSnapshotTry = 0;
+            if (Rest.LoggedIn && !deltaMode) StartCoroutine(Rest.FetchEquipments(LoadEquipmentViews));
+        }
+
+        private void OnDelta(string body)
+        {
+            if (DemoActive || deltaUnsupported) return;
+            TwinDeltaFrame frame;
+            try
+            {
+                frame = JsonUtility.FromJson<TwinDeltaFrame>(body);
+            }
+            catch (ArgumentException e)
+            {
+                Debug.LogWarning($"[Twin] 델타 파싱 실패: {e.Message}");
+                return;
+            }
+            if (frame == null) return;
+            Sequencer.Offer(frame, now);
+            liveCounts["delta"] = liveCounts.TryGetValue("delta", out var n) ? n + 1 : 1;
         }
 
         private void OnLive<T>(string topic, string body) where T : class
         {
             if (DemoActive) return;
+            liveCounts[topic] = liveCounts.TryGetValue(topic, out var n) ? n + 1 : 1;
+            if (deltaMode) return;
             var msg = JsonUtility.FromJson<T>(body);
             if (msg == null) return;
-            State.Apply(msg, now);
-            liveCounts[topic] = liveCounts.TryGetValue(topic, out var n) ? n + 1 : 1;
+            Timeline.Ingest(msg, now);
         }
 
         private void StartDemo()
         {
             if (demo != null) return;
-            State.Clear();
+            deltaMode = false;
+            Sequencer.RequireSnapshot();
+            ResetTwin();
             demo = new DemoFeed();
             Debug.Log("[Twin] 데모 피드 시작");
         }
@@ -285,7 +608,9 @@ namespace SmartFactory.Twin
         {
             if (demo == null) return;
             demo = null;
-            State.Clear();
+            ResetTwin();
+            Sequencer.RequireSnapshot();
+            nextSnapshotTry = 0;
             Debug.Log("[Twin] 데모 피드 종료");
         }
 
@@ -297,6 +622,7 @@ namespace SmartFactory.Twin
                 marker = VehicleMarker.Create(vehicleRoot, v.TagId);
                 vehicles[v.TagId] = marker;
                 created = true;
+                if (v.TagId == SelectedTag) marker.SetSelected(true);
             }
             marker.Apply(v, FactoryBuilder.ToWorld(v.X, v.Y, scale), created);
         }
@@ -305,7 +631,7 @@ namespace SmartFactory.Twin
         {
             if (!vehicles.TryGetValue(tagId, out var marker)) return;
             vehicles.Remove(tagId);
-            if (tagId == SelectedTag) Select(null);
+            if (tagId == SelectedTag && Timeline.Mode == TimelineMode.Live) Select(null);
             if (marker != null) Destroy(marker.gameObject);
         }
 

@@ -6,19 +6,28 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 > **검증 범위** (Unity 2022.3.62f3, Windows)
 > - 배치 모드로 프로젝트를 임포트했고 Core·Runtime·Editor 어셈블리가 오류 없이 컴파일됐습니다. NativeWebSocket 패키지도 정상적으로 받아졌습니다.
 > - `TwinBuild.BuildWindows`로 Windows 플레이어를 빌드했습니다. 실행 파일을 데모 모드로 실행해 공장 맵, 차량, 설비 램프, 알람, HUD(한글)가 표시되는 것을 확인했습니다. 플레이어 로그에 예외는 없었습니다.
-> - Unity 비의존 로직(Core)은 xUnit 35개 테스트로 검증했습니다.
-> - STOMP CONNECT에 JWT를 싣는 인증 연결(아래 "인증")은 Core 단위 테스트와 웹 대시보드로 확인했고, Unity 플레이어로는 아직 다시 실행해 보지 않았습니다.
-> - 실시간 모드: Windows 플레이어를 `-twinMode live`로 실행해 core-api STOMP에 연결(HUD `LIVE`)했습니다. `/topic/locations·equipments·inspections·alarms` 수신 누계가 플레이어 로그에 10초마다 남고, 차량 이동, NG → 수리, 설비 알람, REST 로그인·KPI가 표시되는 것을 확인했습니다.
+> - Unity 비의존 로직(Core)은 xUnit 53개 테스트로 검증했습니다.
+> - 실시간 모드: `scripts\start-all.ps1 -WithSimulator`로 전체 스택을 띄우고 Windows 플레이어를 `-twinMode live -twinUser admin`으로 실행했습니다. JWT STOMP 연결 → `GET /api/twin/snapshot`(seq 139, 엔티티 40개) → `/topic/twin/delta` 델타 동기화(seq 242까지 연속)가 플레이어 로그와 HUD `동기화: 델타 동기화 seq N`으로 확인됐습니다. 차량 이동, 설비 상태·OEE·STALE, 알람, 품질 KPI, 명령 패널도 표시됐습니다.
+> - 데모 모드에서 라인 분석, 원인 진단, What-if, 체류 히트맵, 타임라인 리플레이와 LIVE 자동 복귀를 스크린샷으로 확인했습니다.
+> - 델타 갭 catch-up과 410 → 스냅샷 재동기화는 Core 단위 테스트와 core-api 통합 테스트로 검증했고, 플레이어에서 강제로 재현하지는 않았습니다. 설비 명령의 2인 승인 흐름도 core-api 통합 테스트로 검증했습니다.
 > - WebGL 빌드와 Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
 
 ## 주요 기능
 | 기능 | 내용 |
 |---|---|
 | 공장 맵 | BODY, PAINT, TRIM, INSP 구역 바닥, 경계선, 구역명, 컨베이어 레일, REPAIR 분기선. 좌표와 설비 위치는 core-api 마이그레이션 SQL과 동일합니다(테스트로 대조). |
+| 상태 동기화 | 스냅샷 + 순번(seq) 델타 방식입니다. 시작 시 `GET /api/twin/snapshot`으로 전체 상태를 받고 `/topic/twin/delta`를 순서대로 적용합니다. 순번이 끊기면 `GET /api/twin/delta?from=`으로 메우고, 이력이 만료(410)되면 스냅샷부터 다시 받습니다. 트윈 API가 없는 서버(404)에서는 기존 4개 토픽으로 동작합니다. |
+| 데이터 품질 | 값마다 원천 시각과 품질(GOOD/UNCERTAIN)을 유지합니다. 일정 시간 갱신이 없는 차량·설비는 STALE로 표시(차량은 흐리게, 설비는 보라색 램프)하고 HUD에 개수를 보여줍니다. |
 | 차량 | 프리미티브로 만든 차체와 VIN 라벨. 정상은 파랑, 검사 NG는 빨강과 경광등에 결함코드 표시, 태그 미매핑은 회색입니다. 위치 사이는 부드럽게 보간합니다. |
-| 설비 | 설비 좌표마다 스택 램프를 둡니다. RUN 초록, STOP 회색, ALARM 빨강 점멸이며 생산 카운터를 표시합니다. |
-| HUD | 연결 상태, Auto/Live/Demo 전환, 구역별 차량 수, OK/NG/NG율, 수리 대기, 설비 목록, 최근 알람, 선택 차량 상세를 보여줍니다. |
-| REST | HUD에서 로그인하면 JWT를 발급받고 `GET /api/equipments/status`로 설비 초기 상태를, `GET /api/kpi/quality`로 품질 KPI를 30초마다 가져옵니다. |
+| 설비 | 설비 좌표마다 스택 램프를 둡니다. RUN 초록, STOP 회색, ALARM 빨강 점멸이며 생산 카운터와 OEE(가동률 × 성능 × 품질)를 표시합니다. 클릭하면 선택 링이 표시되고 명령 대상이 됩니다. |
+| 타임라인 | 수신한 이벤트를 메모리에 기록합니다. 하단 바에서 일시정지, 1·2·5·10배속 재생, 슬라이더로 과거 시점을 되돌려 볼 수 있습니다. 재생이 끝에 도달하면 자동으로 LIVE로 돌아갑니다. |
+| 라인 분석 | 처리량(JPH), 평균 리드타임, 직행률, 최근 10분 NG율, 최다 결함, 공정별 체류시간을 실시간으로 계산하고 병목 공정을 표시합니다. |
+| 원인 진단 | 선택한 설비(또는 최근 알람 설비)에 대해 자기 알람, 상류 공정 정지, 하류 정체, 품질 급증을 근거와 점수로 순위화합니다. |
+| What-if | 현재 라인 실측으로 기준선을 만들고, 도착 간격, 검사 사이클, NG율, 공정 버퍼를 바꿔 4시간 구간을 이산사건 시뮬레이션(시드 고정, 재작업·수리 포함)으로 돌립니다. 처리량, 리드타임, WIP, 병목, 가동률을 기준선과 비교합니다. |
+| 체류 히트맵 | 차량 체류 위치를 반감기 2분으로 누적해 바닥에 색으로 겹쳐 표시합니다. |
+| 설비 명령 | HUD에서 선택 설비에 경광등 ON/OFF를 요청하고, 다른 ADMIN 사용자가 승인하거나 반려합니다(2인 승인, 요청자 본인 승인 불가). 서버가 인터록을 확인한 뒤 PLC 명령을 발행합니다. |
+| HUD | 연결·동기화 상태, Auto/Live/Demo 전환, 구역별 차량 수, OK/NG/NG율, 수리 대기, 설비 목록, 알람, 품질 KPI, 인사이트 탭, 명령 패널, 선택 차량 상세를 보여줍니다. |
+| REST | HUD에서 로그인하면 JWT를 발급받고 트윈 스냅샷·델타, 설비 상태, 품질 KPI(30초 주기), 명령 이력을 가져옵니다. |
 | 카메라 | 전경, 탑뷰(웹 대시보드와 같은 방향), 검사·수리 구역 근접 프리셋과 선택 차량 추적을 지원합니다. |
 
 ## 실행
@@ -50,16 +59,22 @@ core-api의 WebSocket(STOMP)은 기본적으로 JWT를 요구합니다(`WS_REQUI
 ### 조작
 | 입력 | 동작 |
 |---|---|
-| 좌클릭 | 차량 선택 |
+| 좌클릭 | 차량 또는 설비 선택 |
 | 우클릭 드래그 / Q·E | 회전 |
 | 휠 클릭 드래그 / WASD·방향키 | 이동 |
 | 휠 | 확대/축소 |
 | 1 / 2 / 3 | 전경 / 탑뷰 / 검사·수리 구역 |
 | F | 선택 차량 따라가기 |
+| Space | 타임라인 재생/일시정지 |
 | Esc | 선택 해제 |
 | H | HUD 숨기기 |
 
 HUD 입력란에 입력 중일 때는 단축키가 동작하지 않습니다.
+
+### 설비 명령 (2인 승인)
+1. 설비를 클릭해 선택하고 사유를 입력한 뒤 **램프 ON/OFF 요청**을 누릅니다(PENDING, 300초 안에 승인되지 않으면 EXPIRED).
+2. 요청자가 아닌 ADMIN 계정으로 로그인한 트윈(또는 REST)에서 명령 목록의 **승인**/**반려**를 누릅니다.
+3. 승인 시 서버가 설비 데이터 인터록(상태 미수신, 품질 불량, 30초 초과 STALE)을 확인하고 PLC 명령을 발행합니다. 결과(EXECUTED, FAILED, REJECTED, EXPIRED)는 델타로 모든 트윈에 반영됩니다.
 
 ## 빌드 (배치 모드)
 ```powershell
@@ -75,14 +90,21 @@ Assets/
     Messages.cs        STOMP/REST 메시지 DTO (core-api 응답과 같은 필드명)
     StompFrame.cs      STOMP 1.2 프레임 직렬화/파싱 (헤더 이스케이프, NUL 종료, 하트비트)
     FactoryLayout.cs   구역, 설비 좌표, 좌표 → 구역 판정
-    TwinState.cs       차량, 설비, 알람, 검사 집계 상태 + 변경 이벤트
+    TwinState.cs       차량, 설비, 알람, 검사 집계 상태 + 원천 시각·품질·STALE + 변경 이벤트
+    TwinSync.cs        스냅샷/델타 적용 어댑터, seq 순서 보장·갭 감지 시퀀서
+    TwinTimeline.cs    이벤트 기록, 리플레이(배속, 탐색, 끝에서 LIVE 복귀)
+    LineAnalytics.cs   JPH, 리드타임, 직행률, 체류시간, 병목, OEE
+    RootCauseAnalyzer.cs  설비 이상 원인 가설 순위화
+    WhatIfSimulator.cs    공정 사이클·대수 변경 시나리오 비교
+    HeatmapGrid.cs     반감기 누적 체류 격자
     DemoFeed.cs        오프라인 시나리오 (고정 0.1초 스텝, 시드 고정이라 결정적)
     TwinOptions.cs     실행 인자, ws → http 주소 변환
   Scripts/Runtime/   SmartFactory.Twin (MonoBehaviour)
-    FactoryTwin.cs     데이터 소스 전환, 마커 갱신, 선택, REST 연동
+    FactoryTwin.cs     데이터 소스 전환, 동기화 펌프, 타임라인, 분석, 마커 갱신, 선택, REST 연동
     StompClient.cs     NativeWebSocket 위 STOMP 클라이언트 (자동 재연결, 하트비트)
-    TwinRestClient.cs  JWT 로그인, 설비 상태, KPI 조회 (UnityWebRequest)
+    TwinRestClient.cs  JWT 로그인, 트윈 스냅샷·델타, 설비 상태, KPI, 명령 요청·승인·반려 (UnityWebRequest)
     FactoryBuilder.cs  공장 지오메트리 절차적 생성
+    HeatmapOverlay.cs  체류 히트맵 텍스처 오버레이
     VehicleMarker.cs / EquipmentMarker.cs / CameraRig.cs / TwinHud.cs / TwinInput.cs ...
   Editor/            SmartFactory.Twin.Editor (씬 생성, 배치 빌드)
 Tests~/TwinCore.Tests  Core xUnit 테스트 (Unity는 ~ 폴더를 무시)
@@ -96,6 +118,8 @@ dotnet test "unity-twin\Tests~\TwinCore.Tests"
 - STOMP 프레임 처리와 TwinState 상태 전이(NG → 수리 → OK, 알람 해제)
 - 데모 시나리오 결정성(프레임레이트와 무관하게 같은 결과)
 - `FactoryLayout`과 `backend/core-api` 마이그레이션 SQL의 구역·설비 좌표 일치
+- 스냅샷/델타 적용, seq 갭 감지와 catch-up, 중복·역순 프레임 무시, STALE 판정
+- 타임라인 리플레이(배속, 탐색, LIVE 복귀), 라인 분석·OEE, 원인 진단, What-if, 히트맵 감쇠
 
 ## 한계
 - WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고).

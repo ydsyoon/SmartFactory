@@ -2,9 +2,6 @@ using System;
 
 namespace SmartFactory.Twin.Core
 {
-    // core-api 가 STOMP/REST 로 내려주는 JSON 과 필드명이 같아야 한다 (Unity JsonUtility 는 public 필드만 매핑).
-
-    /// <summary>/topic/locations - LocationService.LocationMessage</summary>
     [Serializable]
     public class LocationMessage
     {
@@ -14,30 +11,29 @@ namespace SmartFactory.Twin.Core
         public float y;
         public string zoneId;
         public string readAt;
+        public string quality;
     }
 
-    /// <summary>/topic/equipments - EquipmentService.EquipmentMessage</summary>
     [Serializable]
     public class EquipmentMessage
     {
         public string equipId;
-        public string status; // STOP / RUN / ALARM
+        public string status;
         public long counter;
         public string collectedAt;
+        public string quality;
     }
 
-    /// <summary>/topic/inspections - InspectionJudgeService.JudgeMessage</summary>
     [Serializable]
     public class InspectionMessage
     {
         public string vin;
-        public string result; // OK / NG
+        public string result;
         public string defectCode;
         public string terminalId;
         public string judgedAt;
     }
 
-    /// <summary>/topic/alarms - AlarmMapper.Alarm</summary>
     [Serializable]
     public class AlarmMessage
     {
@@ -48,7 +44,34 @@ namespace SmartFactory.Twin.Core
         public string createdAt;
     }
 
-    /// <summary>GET /api/equipments/status - MesController.EquipmentView</summary>
+    [Serializable]
+    public class TagStatusMessage
+    {
+        public string tagId;
+        public float battery;
+        public float temperature;
+        public string measuredAt;
+    }
+
+    [Serializable]
+    public class VehicleGoneMessage
+    {
+        public string tagId;
+    }
+
+    [Serializable]
+    public class CommandMessage
+    {
+        public string id;
+        public string equipId;
+        public string command;
+        public string status;
+        public string requestedBy;
+        public string decidedBy;
+        public string detail;
+        public bool removed;
+    }
+
     [Serializable]
     public class EquipmentView
     {
@@ -58,7 +81,6 @@ namespace SmartFactory.Twin.Core
         public string status;
     }
 
-    /// <summary>GET /api/kpi/quality - MesKpiService.QualityKpi (defectsByCode 맵은 JsonUtility 미지원이라 제외)</summary>
     [Serializable]
     public class QualityKpi
     {
@@ -72,7 +94,6 @@ namespace SmartFactory.Twin.Core
         public double avgRepairMinutes;
     }
 
-    /// <summary>POST /api/auth/token 요청/응답</summary>
     [Serializable]
     public class TokenRequest
     {

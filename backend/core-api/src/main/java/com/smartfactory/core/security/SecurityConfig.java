@@ -29,12 +29,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
-/**
- * JWT(HS256) 무상태 인증. POST /api/auth/token 으로 토큰을 발급받아 Authorization: Bearer 로 호출한다.
- * 운영 지표/헬스체크/API 문서/대시보드 정적 파일/WebSocket 핸드셰이크는 공개하고,
- * WebSocket 은 STOMP CONNECT 단계에서 같은 JWT 로 인증한다 (StompAuthInterceptor).
- * Alertmanager webhook 은 JWT 대신 고정 토큰으로 인증하므로 별도 필터 체인에서 처리한다.
- */
 @Configuration
 @EnableConfigurationProperties({SecurityProperties.class, AlertProperties.class})
 public class SecurityConfig {
@@ -43,7 +37,6 @@ public class SecurityConfig {
     public static final String ALERT_WEBHOOK_PATH = "/api/alerts/webhook";
     static final int MIN_PASSWORD_LENGTH = 12;
 
-    /** 고정 토큰 검증은 AlertWebhookController 가 수행한다 (Bearer 헤더가 JWT 디코더로 가지 않도록 분리). */
     @Bean
     @Order(1)
     public SecurityFilterChain alertWebhookFilterChain(HttpSecurity http) throws Exception {
@@ -68,6 +61,8 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/favicon.ico", "/ws/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/token").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/work-orders", "/api/tags").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/twin/commands/*/approve", "/api/twin/commands/*/reject")
+                        .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
                         .requestMatchers("/api/**").hasRole("OPERATOR")
                         .anyRequest().denyAll())
@@ -75,7 +70,6 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** JWT roles 클레임 → ROLE_* 권한 (REST 와 STOMP CONNECT 인증에서 공용) */
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
@@ -91,7 +85,6 @@ public class SecurityConfig {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    /** 계정 비밀번호는 기본값 없이 환경변수로만 주입하며, 미설정·약한 값이면 기동을 중단한다. */
     @Bean
     public UserDetailsService userDetailsService(SecurityProperties props, PasswordEncoder encoder) {
         String admin = Secrets.require("app.security.admin-password(APP_ADMIN_PASSWORD)", props.adminPassword(), MIN_PASSWORD_LENGTH);

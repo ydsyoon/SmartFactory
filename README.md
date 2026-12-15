@@ -55,7 +55,7 @@ core-api에 실시간(LIVE) 연결된 Windows 플레이어 빌드 화면입니�
 **검사 구역과 NG 처리** - 검사 NG 차량(빨강, 결함코드 EL04)이 수리 구역 경로로 우회하고 NG율·수리 대기 수가 갱신됨
 ![Unity 3D 디지털 트윈 - 검사 NG](docs/screenshots/04c-unity-twin-inspection-ng.png)
 
-[unity-twin](unity-twin/README.md)은 씬·프리팹 없이 공장 전체를 코드로 생성하는 Unity 2022.3 프로젝트입니다. core-api STOMP/REST에 JWT로 접속해 차량(정상 파랑·NG 빨강+경광등), 설비 스택 램프, 알람, 구역별 집계 HUD를 3D로 표시하고, 서버가 없으면 내장 데모 시나리오로 자동 전환됩니다. Windows 플레이어 빌드와 LIVE 연동을 실제로 확인했습니다.
+[unity-twin](unity-twin/README.md)은 씬·프리팹 없이 공장 전체를 코드로 생성하는 Unity 2022.3 프로젝트입니다. core-api의 트윈 동기화 API(스냅샷 + seq 델타, 갭 catch-up, 410 재동기화)에 JWT로 접속해 차량, 설비 램프·OEE·STALE, 알람, 구역별 집계를 3D로 표시합니다. 타임라인 리플레이, 라인 분석·병목, 원인 진단, What-if 이산사건 시뮬레이션, 체류 히트맵, 2인 승인 설비 명령을 제공하고, 서버가 없으면 내장 데모 시나리오로 자동 전환됩니다. Windows 플레이어 빌드와 LIVE 델타 동기화를 실제로 확인했습니다.
 
 ## 4. 전체 시스템 아키텍처
 
@@ -145,7 +145,7 @@ flowchart LR
 | `backend/eai-hub` | Spring Integration: XML 파일 아카이브, ERP 송신(재시도/DLQ), ERP 작업지시 XML 인바운드 수신(API Key), Mock ERP |
 | `backend/batch-monitor` | Spring Batch + Quartz 일일·주간 점검, 파티션 생성 |
 | `backend/simulator` | 리더·검사 단말(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동(NG 시 수리 우회) 시뮬레이션 |
-| `unity-twin` | Unity 3D 디지털트윈(절차적 공장 맵, 차량·NG·설비·알람 실시간 표시, 오프라인 데모, REST KPI / Core 테스트 35개, Unity 2022.3 Windows 빌드·데모 실행 확인) |
+| `unity-twin` | Unity 3D 디지털트윈(스냅샷+델타 동기화, 데이터 품질·STALE, 타임라인 리플레이, 라인 분석·OEE, 원인 진단, What-if, 히트맵, 2인 승인 명령, 오프라인 데모 / Core 테스트 53개, Unity 2022.3 Windows 빌드·LIVE 실행 확인) |
 | `frontend` | React 19 + Next.js 운영 콘솔: BFF(httpOnly 세션), 실시간 엔진(프레임 병합·STOMP↔Polling 자동 전환·데이터 나이), OpenLayers 2D 맵·시점 재생, R3F 3D 트윈, 태그 배터리 예측, 인터페이스 관제, ISA-18.2 알람 센터, 관제 벽·현장 단말(오프라인 대기열), 백엔드 없이 도는 데모 모드 ([frontend/README](frontend/README.md)) |
 | `infra` | Docker Compose, Prometheus 알람 규칙, Alertmanager, Grafana 대시보드 |
 

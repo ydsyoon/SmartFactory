@@ -3,16 +3,20 @@ using UnityEngine;
 
 namespace SmartFactory.Twin
 {
-    /// <summary>설비 마커: 본체 + 스택 램프(RUN 초록 / STOP 회색 / ALARM 빨강 점멸) + 상태·카운터 라벨.</summary>
     public sealed class EquipmentMarker : MonoBehaviour
     {
         private static readonly Color RunColor = new Color(0.18f, 0.8f, 0.3f);
         private static readonly Color StopColor = new Color(0.45f, 0.45f, 0.45f);
         private static readonly Color AlarmColor = new Color(1f, 0.12f, 0.12f);
+        private static readonly Color StaleColor = new Color(0.45f, 0.35f, 0.7f);
 
         private Material lampMaterial;
         private TextMesh label;
+        private GameObject selectionRing;
         private string status = "STOP";
+        private bool stale;
+        private long counter;
+        private string extra;
 
         public string EquipId { get; private set; }
 
@@ -41,16 +45,50 @@ namespace SmartFactory.Twin
             TwinVisuals.Primitive(PrimitiveType.Cylinder, "Lamp", transform, new Vector3(4f, 6f, 2f),
                 new Vector3(0.9f, 0.6f, 0.9f), lampMaterial);
 
+            selectionRing = TwinVisuals.Primitive(PrimitiveType.Cylinder, "Selection", transform, new Vector3(0, 0.06f, 0),
+                new Vector3(14f, 0.02f, 14f), TwinVisuals.SharedMaterial(new Color(1f, 0.85f, 0.1f)));
+            selectionRing.SetActive(false);
+
             label = TwinVisuals.Text("Label", transform, new Vector3(0, 8.5f, 0), EquipId, 0.14f, Color.white);
             label.gameObject.AddComponent<Billboard>();
+
+            var col = gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0, 3f, 0);
+            col.size = new Vector3(10f, 6.5f, 6f);
         }
 
         public void Apply(EquipmentState s)
         {
             status = string.IsNullOrEmpty(s.Status) ? "STOP" : s.Status.ToUpperInvariant();
-            label.text = $"{EquipId}\n{status}  #{s.Counter}";
-            label.color = status == "ALARM" ? new Color(1f, 0.5f, 0.5f) : status == "RUN" ? new Color(0.7f, 1f, 0.7f) : Color.white;
-            if (status != "ALARM") lampMaterial.color = status == "RUN" ? RunColor : StopColor;
+            counter = s.Counter;
+            Refresh();
+        }
+
+        public void SetStale(bool value)
+        {
+            if (stale == value) return;
+            stale = value;
+            Refresh();
+        }
+
+        public void SetExtra(string value)
+        {
+            if (extra == value) return;
+            extra = value;
+            Refresh();
+        }
+
+        public void SetSelected(bool selected) => selectionRing.SetActive(selected);
+
+        private void Refresh()
+        {
+            string text = $"{EquipId}\n{status}  #{counter}";
+            if (!string.IsNullOrEmpty(extra)) text += "\n" + extra;
+            if (stale) text += "\nSTALE";
+            label.text = text;
+            label.color = stale ? new Color(0.8f, 0.75f, 1f)
+                : status == "ALARM" ? new Color(1f, 0.5f, 0.5f) : status == "RUN" ? new Color(0.7f, 1f, 0.7f) : Color.white;
+            if (status != "ALARM") lampMaterial.color = stale ? StaleColor : status == "RUN" ? RunColor : StopColor;
         }
 
         private void Update()

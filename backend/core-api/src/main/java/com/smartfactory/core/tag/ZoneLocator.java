@@ -9,7 +9,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 좌표 → 공정 구역 판정 (zone.polygon, Point-in-Polygon). 구역 정보는 1분마다 갱신한다. */
 @Component
 public class ZoneLocator {
 
@@ -50,16 +49,18 @@ public class ZoneLocator {
         zones = loaded.stream().filter(z -> z.polygon() != null && z.polygon().length >= 3).toList();
     }
 
-    /** 폴리곤이 설정돼 있으면 좌표로 판정(구역 밖이면 empty), 없으면 empty. */
     public Optional<Zone> locate(BigDecimal x, BigDecimal y) {
         double px = x.doubleValue();
         double py = y.doubleValue();
         return zones.stream().filter(z -> z.contains(px, py)).findFirst();
     }
 
-    /** 폴리곤 구역이 하나라도 있으면 좌표 기반 판정을 사용한다. */
     public boolean hasPolygons() {
         return !zones.isEmpty();
+    }
+
+    public List<Zone> all() {
+        return allZones;
     }
 
     public Optional<Zone> byId(String zoneId) {

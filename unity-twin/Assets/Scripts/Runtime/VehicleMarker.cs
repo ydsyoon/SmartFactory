@@ -3,15 +3,12 @@ using UnityEngine;
 
 namespace SmartFactory.Twin
 {
-    /// <summary>
-    /// 차량 마커. 프리미티브로 차체를 만들고, 이산적으로 들어오는 RTLS 좌표 사이를 부드럽게 보간 이동한다.
-    /// 검사 NG(수리 대기) 차량은 빨간 차체 + 경광등, 태그만 있고 VIN 매핑이 없는 차량은 회색.
-    /// </summary>
     public sealed class VehicleMarker : MonoBehaviour
     {
         public static readonly Color NormalColor = new Color(0.12f, 0.42f, 0.8f);
         public static readonly Color DefectColor = new Color(0.86f, 0.16f, 0.16f);
         public static readonly Color UnmappedColor = new Color(0.6f, 0.6f, 0.6f);
+        public static readonly Color StaleColor = new Color(0.32f, 0.3f, 0.38f);
 
         private const float SmoothTime = 0.35f;
 
@@ -23,6 +20,8 @@ namespace SmartFactory.Twin
         private Vector3 target;
         private Vector3 velocity;
         private bool ng;
+        private bool stale;
+        private VehicleState last;
 
         public string TagId { get; private set; }
 
@@ -38,7 +37,6 @@ namespace SmartFactory.Twin
 
         private void Build()
         {
-            // 차량 길이 방향 = 로컬 +z (진행 방향)
             bodyMaterial = TwinVisuals.NewMaterial(NormalColor);
             var dark = TwinVisuals.SharedMaterial(new Color(0.12f, 0.12f, 0.14f));
             var glass = TwinVisuals.SharedMaterial(new Color(0.55f, 0.75f, 0.9f));
@@ -65,7 +63,6 @@ namespace SmartFactory.Twin
             label = TwinVisuals.Text("Label", transform, new Vector3(0, 4.2f, 0), TagId, 0.12f, Color.white);
             label.gameObject.AddComponent<Billboard>();
 
-            // 클릭 선택용 collider 는 루트 하나만 둔다.
             var col = gameObject.AddComponent<BoxCollider>();
             col.center = new Vector3(0, 1.2f, 0);
             col.size = new Vector3(3f, 2.6f, 5.5f);
@@ -73,13 +70,9 @@ namespace SmartFactory.Twin
 
         public void Apply(VehicleState s, Vector3 worldPos, bool snap)
         {
+            last = s;
             ng = s.Ng;
-            bodyMaterial.color = s.Ng ? DefectColor : string.IsNullOrEmpty(s.Vin) ? UnmappedColor : NormalColor;
-            beacon.SetActive(s.Ng);
-
-            string name = string.IsNullOrEmpty(s.Vin) ? s.TagId : Short(s.Vin);
-            label.text = s.Ng ? $"{name}\nNG {s.DefectCode}" : name;
-            label.color = s.Ng ? new Color(1f, 0.55f, 0.55f) : Color.white;
+            Refresh();
 
             if (snap)
             {
@@ -87,6 +80,25 @@ namespace SmartFactory.Twin
                 velocity = Vector3.zero;
             }
             target = worldPos;
+        }
+
+        public void SetStale(bool value)
+        {
+            if (stale == value) return;
+            stale = value;
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            if (last == null) return;
+            var baseColor = last.Ng ? DefectColor : string.IsNullOrEmpty(last.Vin) ? UnmappedColor : NormalColor;
+            bodyMaterial.color = stale ? Color.Lerp(baseColor, StaleColor, 0.75f) : baseColor;
+            beacon.SetActive(last.Ng && !stale);
+            string name = string.IsNullOrEmpty(last.Vin) ? last.TagId : Short(last.Vin);
+            string text = last.Ng ? $"{name}\nNG {last.DefectCode}" : name;
+            label.text = stale ? text + "\nSTALE" : text;
+            label.color = stale ? new Color(0.75f, 0.72f, 0.85f) : last.Ng ? new Color(1f, 0.55f, 0.55f) : Color.white;
         }
 
         public void SetSelected(bool selected) => selectionRing.SetActive(selected);
@@ -105,7 +117,7 @@ namespace SmartFactory.Twin
                 transform.localRotation = Quaternion.Slerp(transform.localRotation, look, Time.deltaTime * 6f);
             }
 
-            if (ng)
+            if (ng && !stale)
             {
                 float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 8f);
                 beaconMaterial.color = Color.Lerp(new Color(0.4f, 0.02f, 0.02f), new Color(1f, 0.2f, 0.2f), pulse);
@@ -119,7 +131,6 @@ namespace SmartFactory.Twin
             if (beaconMaterial != null) Destroy(beaconMaterial);
         }
 
-        /// <summary>VIN 17자리 중 뒤 6자리(생산 일련번호)만 라벨에 쓴다.</summary>
         public static string Short(string vin) => vin.Length > 6 ? "…" + vin.Substring(vin.Length - 6) : vin;
     }
 }

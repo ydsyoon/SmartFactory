@@ -52,12 +52,17 @@ app:
   alert:
     webhook-token: ${ALERT_WEBHOOK_TOKEN}
   websocket:
-    # 브라우저 핸드셰이크 허용 Origin (쉼표 구분, 패턴 가능). 외부 도메인에서 대시보드를 띄우면 추가한다.
     allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080,http://localhost:3100,http://127.0.0.1:3100}
-    # STOMP CONNECT 에 JWT(Authorization: Bearer) 요구
     require-auth: ${WS_REQUIRE_AUTH:true}
   tag:
-    temp-alarm-threshold: 60   # 태그 센서(TS) 온도 WARN 알람 임계(℃)
+    temp-alarm-threshold: 60
+  twin:
+    ring-size: ${TWIN_RING_SIZE:20000}
+    late-threshold-ms: 5000
+    vehicle-ttl-seconds: 30
+    equipment-fresh-seconds: 30
+    command-ttl-seconds: 300
+    command-history: 200
 
 logging:
   file:
