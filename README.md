@@ -16,17 +16,23 @@
 - 수집 데이터는 RabbitMQ를 거쳐 core-api가 처리하고, 웹 대시보드와 Unity 3D 디지털 트윈에 WebSocket(STOMP)으로 실시간 표시됩니다.
 - ERP 연계(EAI), 일일·주간 점검 배치, Prometheus/Grafana 모니터링과 알람까지 포함합니다.
 
-## 2. 웹 대시보드 실행 화면
-로컬에서 전체 스택과 시뮬레이터를 실행해 헤드리스 브라우저로 캡처한 실제 화면입니다(캡처 방법: [docs/screenshots](docs/screenshots/README.md)).
+## 2. React 운영 콘솔 실행 화면
+로컬에서 전체 스택과 시뮬레이터를 실행하고, [React 운영 콘솔](frontend/README.md)을 core-api에 실연동(LIVE)해 헤드리스 브라우저로 캡처한 실제 화면입니다(캡처 방법: [docs/screenshots](docs/screenshots/README.md)).
 
-**웹 대시보드 전체** - 로그인 후 WebSocket 연결, 공장 맵·설비·알람·검사 판정·REST 조회
-![웹 대시보드 전체](docs/screenshots/01-web-dashboard.png)
+**공장 현황** - 라인 내 차량·설비 이상·미확인 알람·NG율·직행률 KPI, 공장 맵(NG 차량은 빨간 삼각형으로 REPAIR 구역 우회), 설비 상태, 최근 알람, 실시간 검사 판정
+![React 운영 콘솔 - 공장 현황](docs/screenshots/01-console-overview.png)
 
-**차량 이동 및 실시간 위치추적** - 구역별 차량 위치(VIN 끝자리), NG 차량은 빨간색으로 REPAIR 구역 우회
-![차량 이동 및 실시간 위치추적](docs/screenshots/02-vehicle-tracking.png)
+**차량 위치추적** - 라인 차량 목록과 실시간 위치, 선택 차량(검사 NG로 수리 구역 이동) 상세, 시점 재생(Time-travel)
+![React 운영 콘솔 - 차량 위치추적](docs/screenshots/02-console-tracking.png)
 
-**MES 생산 및 품질관리** - 설비 상태(RUN/STOP/ALARM), 실시간 알람, 검사 판정(OK/NG·결함코드), 공정실적과 품질 KPI(NG율·직행률·공정별 p95)
-![MES 생산 및 품질관리](docs/screenshots/03-mes-production-quality.png)
+**MES 생산** - 공정별 체류시간(평균·p95)과 병목 강조, 작업지시 진행률, 공정실적(In/Out), 출고 대기 YARD 재고
+![React 운영 콘솔 - MES 생산](docs/screenshots/03-console-mes.png)
+
+**품질** - 검사 수·NG율·직행률(전일 대비), 결함코드 파레토, 결함 목록, 실시간 판정, 판정 대체 입력
+![React 운영 콘솔 - 품질](docs/screenshots/03b-console-quality.png)
+
+**인터페이스 관제** - 리더 → tag-gateway → core-api → eai-hub → ERP / PLC → plc-connector 연계 흐름 상태, 연계 이력, 실패 건 재전송
+![React 운영 콘솔 - 인터페이스 관제](docs/screenshots/03c-console-interfaces.png)
 
 **Grafana 모니터링** - 서비스 UP, 태그 처리 TPS, RabbitMQ 큐 적체, HTTP p95, 공정별 체류시간, 검사 NG율, 발생 중 알람
 ![Grafana 모니터링](docs/screenshots/05-grafana-monitoring.png)
