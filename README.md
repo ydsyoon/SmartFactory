@@ -89,6 +89,7 @@ flowchart LR
     end
 
     subgraph UI["클라이언트"]
+        CON["React 운영 콘솔 :3100<br/>(Next.js BFF)"]
         WEB["웹 대시보드<br/>(core-api static)"]
         UNITY["Unity 3D 디지털 트윈"]
     end
@@ -110,6 +111,7 @@ flowchart LR
     EAI --> MA
     BAT --> MA & PG
     WEB & UNITY -- "REST(JWT) + STOMP(JWT)" --> API
+    CON -- "BFF REST + STOMP(JWT)" --> API
     PROM -. "메트릭 수집 /actuator/prometheus" .-> CORE
     PROM -.-> EDGE
     PROM -. "rabbitmq:15692" .-> MQ
@@ -138,6 +140,7 @@ flowchart LR
 | `backend/batch-monitor` | Spring Batch + Quartz 일일·주간 점검, 파티션 생성 |
 | `backend/simulator` | 리더·검사 단말(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동(NG 시 수리 우회) 시뮬레이션 |
 | `unity-twin` | Unity 3D 디지털트윈(절차적 공장 맵, 차량·NG·설비·알람 실시간 표시, 오프라인 데모, REST KPI / Core 테스트 35개, Unity 2022.3 Windows 빌드·데모 실행 확인) |
+| `frontend` | React 19 + Next.js 운영 콘솔: BFF(httpOnly 세션), 실시간 엔진(프레임 병합·STOMP↔Polling 자동 전환·데이터 나이), OpenLayers 2D 맵·시점 재생, R3F 3D 트윈, 태그 배터리 예측, 인터페이스 관제, ISA-18.2 알람 센터, 관제 벽·현장 단말(오프라인 대기열), 백엔드 없이 도는 데모 모드 ([frontend/README](frontend/README.md)) |
 | `infra` | Docker Compose, Prometheus 알람 규칙, Alertmanager, Grafana 대시보드 |
 
 핵심 포인트
@@ -155,8 +158,8 @@ flowchart LR
 | 통신·연동 | Netty(TCP 전문), Apache PLC4X(Modbus TCP), RabbitMQ(AMQP), XML(EAI) |
 | 데이터베이스 | PostgreSQL, MySQL, MariaDB, Flyway |
 | 모니터링 | Micrometer, Prometheus, Alertmanager, Grafana |
-| 프론트·3D | HTML/JS(STOMP.js) 대시보드, Unity 2022.3(C#, NativeWebSocket) |
-| 빌드·테스트 | Gradle 8.14.3, JUnit 5, Testcontainers, xUnit(.NET), GitHub Actions |
+| 프론트·3D | React 19, Next.js 16(App Router, BFF), TypeScript, Jotai, TanStack Query, Zustand, STOMP.js, OpenLayers, React Three Fiber, ECharts, Tailwind CSS 4, Radix UI, Zod / 기존 HTML/JS 대시보드, Unity 2022.3(C#, NativeWebSocket) |
+| 빌드·테스트 | Gradle 8.14.3, JUnit 5, Testcontainers, xUnit(.NET), Jest + React Testing Library, Playwright, GitHub Actions |
 | 인프라 | Docker Compose, PowerShell 실행 스크립트 |
 
 ## 7. AI 활용 방식 및 프로젝트 범위
@@ -183,6 +186,7 @@ flowchart LR
 | [ERD](문서/ERD.md) | tag_db / mes_db / ops_db 스키마 |
 | [운영매뉴얼](문서/운영매뉴얼.md) | 기동·점검·장애 대응 |
 | [unity-twin/README](unity-twin/README.md) | Unity 디지털 트윈 실행·구조·한계 |
+| [frontend/README](frontend/README.md) | React 운영 콘솔 실행·아키텍처·화면·설계 대비 범위 |
 
 ## 9. 테스트 및 실행 방법
 
@@ -196,8 +200,10 @@ cd backend
 .\gradlew.bat build                 # 단위 테스트
 .\gradlew.bat build -Pintegration   # + Testcontainers 통합 테스트 (Docker 필요, CI와 동일)
 dotnet test "..\unity-twin\Tests~\TwinCore.Tests"   # Unity Core xUnit 테스트
+cd ..\frontend; npm ci; npm run typecheck; npm run lint; npm test   # 운영 콘솔 단위 테스트
+npm run build; npm run test:e2e                                     # 운영 콘솔 E2E(데모 모드, Playwright)
 ```
-GitHub Actions([`ci.yml`](.github/workflows/ci.yml))가 `main`/`develop` push와 PR마다 `./gradlew build -Pintegration`을 실행하고 테스트 리포트를 아티팩트로 올립니다.
+GitHub Actions([`ci.yml`](.github/workflows/ci.yml))가 `main`/`develop` push와 PR마다 `./gradlew build -Pintegration`과 운영 콘솔 검증(타입·린트·Jest·빌드·Playwright)을 실행하고 테스트 리포트를 아티팩트로 올립니다.
 
 ### 실행 순서 (PowerShell, 저장소 루트)
 ```powershell
@@ -220,6 +226,7 @@ cd backend; .\gradlew.bat build; cd ..
 
 기동 후 확인
 - 웹 대시보드: http://localhost:8080/ → `admin`으로 **로그인하면** 실시간(WebSocket) 수신이 시작됩니다(공장 맵·수리 구역, 설비, 알람, 검사 판정 / 공정 실적, KPI).
+- React 운영 콘솔: `cd frontend; npm install; npm run dev` → http://localhost:3100 (core-api 계정으로 로그인). 백엔드 없이 보려면 `$env:SF_MODE='demo'; npm run dev` 후 `admin`/`demo`.
 - Swagger: http://localhost:8080/swagger-ui.html (`POST /api/auth/token`으로 토큰 발급 후 Authorize)
 - Grafana: http://localhost:3000 (`GRAFANA_USER`/`GRAFANA_PASSWORD`) → SmartFactory / SmartFactory Overview
 - 점검 수동 실행: `Invoke-RestMethod -Method Post 'http://localhost:8082/api/inspections/run?type=DAILY'` (주간: `type=WEEKLY`)
@@ -236,6 +243,7 @@ Docker 인프라 포트는 기본적으로 `127.0.0.1`에만 바인딩됩니다(
 | 대상 | 포트 |
 |---|---|
 | core-api | 8080 (Swagger: /swagger-ui.html, WebSocket: /ws) |
+| React 운영 콘솔 (frontend) | 3100 |
 | eai-hub | 8081 |
 | batch-monitor | 8082 |
 | plc-connector | 8083 |
@@ -248,6 +256,6 @@ Docker 인프라 포트는 기본적으로 `127.0.0.1`에만 바인딩됩니다(
 ### 보안 설정
 - **기본 비밀번호 없음**: DB·MQ·Grafana 비밀번호, `JWT_SECRET`, `APP_ADMIN_PASSWORD`/`APP_OPERATOR_PASSWORD`, `ALERT_WEBHOOK_TOKEN`, `EAI_INBOUND_KEY`에 하드코딩 기본값이 없습니다. 값이 없으면 docker compose와 각 서비스가 기동 시 실패합니다(fail-fast). 특히 JWT 서명키(32자↑), 관리자·운영자 비밀번호(12자↑), webhook 토큰·EAI 인바운드 키(16자↑)는 길이가 짧거나 `change_me`·과거 공개 기본값이면 서비스가 기동을 거부합니다.
 - **과거 기본값 주의**: 이전 커밋에는 개발용 기본값(`admin1234!`, `operator1234!`, `change_me`, `local-dev-*` 토큰 등)이 남아 있습니다. 과거 버전으로 배포한 환경이 있다면 **모든 비밀번호·토큰을 즉시 교체**해야 합니다.
-- **WebSocket**: STOMP CONNECT 시 `Authorization: Bearer <JWT>`가 필요하고(`WS_REQUIRE_AUTH`), 허용 Origin은 `WS_ALLOWED_ORIGINS`(기본 `http://localhost:8080,http://127.0.0.1:8080`)로 제한합니다. 클라이언트는 `/topic/**` 구독만 가능하고 SEND는 거부됩니다.
+- **WebSocket**: STOMP CONNECT 시 `Authorization: Bearer <JWT>`가 필요하고(`WS_REQUIRE_AUTH`), 허용 Origin은 `WS_ALLOWED_ORIGINS`(기본 `http://localhost:8080,http://127.0.0.1:8080,http://localhost:3100,http://127.0.0.1:3100`)로 제한합니다. 클라이언트는 `/topic/**` 구독만 가능하고 SEND는 거부됩니다.
 - **포트 노출**: DB, RabbitMQ 관리 콘솔, Prometheus, Grafana 등은 로컬(`127.0.0.1`)에서만 접근됩니다. 외부 공개가 필요하면 `SF_BIND_ADDR`를 지정하고 방화벽·리버스 프록시로 제한하세요.
 - 기존에 과거 기본 비밀번호로 만든 로컬 Docker 볼륨이 있다면, 새 `.env`와 비밀번호가 달라 DB 접속이 실패합니다. 이때는 `docker compose -f infra\docker-compose.yml --env-file infra\.env down -v`로 볼륨을 초기화하세요(데이터 삭제).

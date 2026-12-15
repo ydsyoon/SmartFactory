@@ -53,7 +53,7 @@ app:
     webhook-token: ${ALERT_WEBHOOK_TOKEN}
   websocket:
     # 브라우저 핸드셰이크 허용 Origin (쉼표 구분, 패턴 가능). 외부 도메인에서 대시보드를 띄우면 추가한다.
-    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080}
+    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080,http://localhost:3100,http://127.0.0.1:3100}
     # STOMP CONNECT 에 JWT(Authorization: Bearer) 요구
     require-auth: ${WS_REQUIRE_AUTH:true}
   tag:

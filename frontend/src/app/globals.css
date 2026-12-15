@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/* ISA-101 HMI 원칙: 정상 상태는 무채색, 이상 상태에만 색을 쓴다. 색과 모양을 함께 써서 색약 사용자도 구분할 수 있게 한다. */
+:root {
+  --sf-bg: #e9ebee;
+  --sf-surface: #f7f8f9;
+  --sf-surface-2: #dfe2e6;
+  --sf-border: #c5cad1;
+  --sf-text: #1c2026;
+  --sf-muted: #5b636e;
+  --sf-normal: #6b7480;
+  --sf-ok: #2f6f3e;
+  --sf-caution: #a86b00;
+  --sf-warning: #c2410c;
+  --sf-critical: #c4161c;
+  --sf-offline: #8a919b;
+  --sf-accent: #1f4e8c;
+  --sf-select: #d4a10a;
+  --sf-vehicle: #1f4e8c;
+}
+
+[data-theme="dark"] {
+  --sf-bg: #15181c;
+  --sf-surface: #1e2227;
+  --sf-surface-2: #282d34;
+  --sf-border: #3a4049;
+  --sf-text: #e6e8eb;
+  --sf-muted: #9aa3ae;
+  --sf-normal: #8c95a1;
+  --sf-ok: #5fae6e;
+  --sf-caution: #e0a422;
+  --sf-warning: #f0803c;
+  --sf-critical: #ff4d4f;
+  --sf-offline: #6b727c;
+  --sf-accent: #6ea8ff;
+  --sf-select: #f5c542;
+  --sf-vehicle: #6ea8ff;
+}
+
+@theme inline {
+  --color-bg: var(--sf-bg);
+  --color-surface: var(--sf-surface);
+  --color-surface-2: var(--sf-surface-2);
+  --color-border: var(--sf-border);
+  --color-text: var(--sf-text);
+  --color-muted: var(--sf-muted);
+  --color-normal: var(--sf-normal);
+  --color-ok: var(--sf-ok);
+  --color-caution: var(--sf-caution);
+  --color-warning: var(--sf-warning);
+  --color-critical: var(--sf-critical);
+  --color-offline: var(--sf-offline);
+  --color-accent: var(--sf-accent);
+  --color-select: var(--sf-select);
+  --font-sans: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-mono: "D2Coding", "Consolas", ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--sf-bg);
+  color: var(--sf-text);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 끊김(stale) 데이터: 값 위에 해칭을 씌워 '믿을 수 없는 값'임을 표시 */
+.sf-stale {
+  position: relative;
+}
+.sf-stale::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--sf-offline) 35%, transparent) 6px 8px);
+  border-radius: inherit;
+}
+
+@keyframes sf-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.sf-blink {
+  animation: sf-blink 1s steps(2, start) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-blink {
+    animation: none;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 2px;
+}

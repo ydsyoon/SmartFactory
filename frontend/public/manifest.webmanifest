@@ -1,0 +1,9 @@
+{
+  "name": "SmartFactory 운영 콘솔",
+  "short_name": "SF 콘솔",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#15181c",
+  "theme_color": "#1e2227",
+  "lang": "ko"
+}
