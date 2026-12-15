@@ -8,6 +8,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
@@ -18,17 +19,13 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
-/**
- * 시나리오: 차량이 x 축(0→420m)으로 이동. 구역 폭 100m 마다 리더 1대(RD-01~04)가 태그를 인식해 전문 송신.
- * 검사 구역에서 작업자 단말(PDA)이 판정(JD 전문)을 보내고, NG 차량은 수리 구역(RD-05)을 거쳐 재검사한다.
- * x>400 이면 공정 구역 밖 → core-api 가 최종 공정(INSP) Out 및 작업지시 완료 처리. 상세 흐름은 {@link LineScenario}.
- */
 @Component
 public class TagSimulation implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(TagSimulation.class);
     private static final long SENSOR_INTERVAL_SECONDS = 15;
     private static final double OVERHEAT_PROBABILITY = 0.03;
+    private static final long REGISTER_RETRY_MS = 10_000;
 
     private final SimulatorProperties props;
     private final VehicleFleet fleet;
@@ -37,9 +34,13 @@ public class TagSimulation implements ApplicationRunner {
     private final LineScenario scenario;
     private ReaderClient terminal;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    private final ExecutorService registrar = Executors.newSingleThreadExecutor();
     private EventLoopGroup group;
     private long sent;
-    private boolean finishedLogged;
+    private long completed;
+    private long ngTotal;
+    private int registering;
+    private long registerRetryAt;
 
     public TagSimulation(SimulatorProperties props, VehicleFleet fleet, CoreApiBootstrap bootstrap) {
         this.props = props;
@@ -100,19 +101,60 @@ public class TagSimulation implements ApplicationRunner {
 
             @Override
             public void judge(VehicleFleet.Vehicle v, String result, String defectCode) {
+                if ("NG".equals(result)) {
+                    ngTotal++;
+                }
                 boolean ok = terminal.send(TagFrame.encodeJudgement(
                         new TagFrame.Judgement(props.terminalId(), v.vin(), result, defectCode, now)));
                 log.info("[{}] 검사 판정 {} {}{}{}", props.terminalId(), v.vin(), result,
                         defectCode == null ? "" : " " + defectCode, ok ? "" : " (미송신: 단말 미연결)");
             }
         });
-        if (fleet.finished() && !finishedLogged) {
-            finishedLogged = true;
-            log.info("모든 차량 라인 통과 완료 (송신 {}건). PLC 시뮬레이터는 계속 동작합니다.", sent);
+        replenish();
+    }
+
+    private void replenish() {
+        completed += fleet.removeFinished();
+        if (System.currentTimeMillis() < registerRetryAt) {
+            return;
+        }
+        while (fleet.vehicles().size() + registering < props.vehicleCount()) {
+            VehicleFleet.Vehicle v = fleet.create();
+            if (!props.bootstrap().enabled()) {
+                launch(v);
+                continue;
+            }
+            registering++;
+            registrar.execute(() -> {
+                RuntimeException error = null;
+                try {
+                    bootstrap.register(v);
+                } catch (RuntimeException e) {
+                    error = e;
+                }
+                RuntimeException failure = error;
+                if (scheduler.isShutdown()) {
+                    return;
+                }
+                scheduler.execute(() -> {
+                    registering--;
+                    if (failure == null) {
+                        launch(v);
+                    } else {
+                        registerRetryAt = System.currentTimeMillis() + REGISTER_RETRY_MS;
+                        log.warn("신규 차량 등록 실패 {} ({}초 후 재시도): {}", v.vin(), REGISTER_RETRY_MS / 1000,
+                                failure.toString());
+                    }
+                });
+            });
         }
     }
 
-    /** 태그 센서 상태(TS): 라인 위 차량 태그의 배터리(서서히 감소)와 온도(가끔 과열)를 구역 리더로 송신. */
+    private void launch(VehicleFleet.Vehicle v) {
+        fleet.add(v);
+        log.info("신규 차량 투입 {} {} tag={}", v.vin(), v.model(), v.tagId());
+    }
+
     private void safeSensorStatus() {
         try {
             sensorStatus();
@@ -147,13 +189,14 @@ public class TagSimulation implements ApplicationRunner {
     private void report() {
         long acks = readers.values().stream().mapToLong(r -> r.acks.get()).sum() + terminal.acks.get();
         long naks = readers.values().stream().mapToLong(r -> r.naks.get()).sum() + terminal.naks.get();
-        long ng = fleet.vehicles().stream().mapToLong(v -> v.ngCount).sum();
-        log.info("송신 {}건, ACK {}, NAK {}, 검사 NG {}건", sent, acks, naks, ng);
+        long ng = ngTotal;
+        log.info("송신 {}건, ACK {}, NAK {}, 검사 NG {}건, 라인 통과 {}대", sent, acks, naks, ng, completed);
     }
 
     @PreDestroy
     public void stop() {
         scheduler.shutdownNow();
+        registrar.shutdownNow();
         readers.values().forEach(ReaderClient::stop);
         if (terminal != null) {
             terminal.stop();
