@@ -136,13 +136,16 @@ namespace SmartFactory.Twin
             SyncAdapter = new TwinSyncAdapter(msg => Timeline.Ingest(msg, now));
             Sequencer = new DeltaSequencer(SyncAdapter.ApplyFrame);
 
-            equipments = FactoryBuilder.Build(transform, scale);
+            TwinVisuals.Realistic = Options.Visual == VisualStyle.Realistic;
+            if (!string.IsNullOrEmpty(Options.CaptureDir)) Options.Mode = FeedMode.Demo;
+            equipments = TwinVisuals.Realistic ? FactoryScenery.Build(transform, scale) : FactoryBuilder.Build(transform, scale);
             vehicleRoot = new GameObject("Vehicles").transform;
             vehicleRoot.SetParent(transform, false);
             heatmapOverlay = HeatmapOverlay.Create(transform, Heatmap, scale);
             heatmapOverlay.Visible = false;
-            FactoryBuilder.EnsureLight();
+            if (!TwinVisuals.Realistic) FactoryBuilder.EnsureLight();
             SetupCamera();
+            if (!string.IsNullOrEmpty(Options.CaptureDir)) gameObject.AddComponent<TwinCapture>().Directory = Options.CaptureDir;
 
             State.VehicleChanged += OnVehicleChanged;
             State.VehicleRemoved += OnVehicleRemoved;
@@ -178,6 +181,7 @@ namespace SmartFactory.Twin
             cam.farClipPlane = Mathf.Max(cam.farClipPlane, 5000f * scale);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.1f, 0.12f, 0.15f);
+            if (TwinVisuals.Realistic) TwinAtmosphere.Setup(transform, cam, scale);
 
             rig = cam.GetComponent<CameraRig>();
             if (rig == null) rig = cam.gameObject.AddComponent<CameraRig>();

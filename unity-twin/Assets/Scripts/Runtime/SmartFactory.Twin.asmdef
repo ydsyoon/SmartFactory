@@ -4,7 +4,9 @@
     "references": [
         "SmartFactory.Twin.Core",
         "endel.nativewebsocket",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -18,6 +20,11 @@
             "name": "com.unity.inputsystem",
             "expression": "1.0.0",
             "define": "TWIN_INPUT_SYSTEM"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "12.0.0",
+            "define": "TWIN_URP"
         }
     ],
     "noEngineReferences": false

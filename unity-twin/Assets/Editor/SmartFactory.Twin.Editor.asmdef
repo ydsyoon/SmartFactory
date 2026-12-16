@@ -3,7 +3,11 @@
     "rootNamespace": "SmartFactory.Twin.Editor",
     "references": [
         "SmartFactory.Twin",
-        "SmartFactory.Twin.Core"
+        "SmartFactory.Twin.Core",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.Editor",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Core.Editor"
     ],
     "includePlatforms": [
         "Editor"
