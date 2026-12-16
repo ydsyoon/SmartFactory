@@ -23,6 +23,7 @@ namespace SmartFactory.Twin.Core
         public string Username { get; set; } = "operator";
         public string Password { get; set; } = "";
         public string CaptureDir { get; set; }
+        public float[] View { get; set; }
 
         public void ApplyArgs(string[] args)
         {
@@ -44,8 +45,28 @@ namespace SmartFactory.Twin.Core
                         if (Enum.TryParse(value, true, out VisualStyle visual)) Visual = visual;
                         i++;
                         break;
+                    case "-twinview":
+                        View = ParseView(value) ?? View;
+                        i++;
+                        break;
                 }
             }
+        }
+
+        public static float[] ParseView(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            string[] parts = value.Split(',');
+            if (parts.Length != 6) return null;
+            var view = new float[6];
+            for (int i = 0; i < 6; i++)
+            {
+                if (!float.TryParse(parts[i].Trim(), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out view[i]) ||
+                    float.IsNaN(view[i]) || float.IsInfinity(view[i]))
+                    return null;
+            }
+            return view[5] > 0f ? view : null;
         }
 
         public static string HttpBase(string wsUrl)

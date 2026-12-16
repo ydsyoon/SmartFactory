@@ -22,6 +22,8 @@ namespace SmartFactory.Twin
         private GameObject selectionRing;
         private Vector3 target;
         private Vector3 velocity;
+        private Vector3 pendingVelocity;
+        private float heldFor;
         private bool ng;
         private bool stale;
         private VehicleState last;
@@ -242,6 +244,7 @@ namespace SmartFactory.Twin
             {
                 transform.localPosition = worldPos;
                 velocity = Vector3.zero;
+                heldFor = 0f;
                 if (realistic)
                 {
                     heading = targetHeading;
@@ -277,19 +280,45 @@ namespace SmartFactory.Twin
 
         public void SetSelected(bool selected) => selectionRing.SetActive(selected);
 
-        private void Update()
+        public Vector3 Position => transform.localPosition;
+        public Vector3 Target => target;
+        public bool Stale => stale;
+        public bool Released => heldFor > VehicleSpacing.HoldLimit;
+
+        public Vector3 Propose(float dt)
+        {
+            pendingVelocity = velocity;
+            return dt > 0f
+                ? Vector3.SmoothDamp(transform.localPosition, target, ref pendingVelocity, SmoothTime, Mathf.Infinity, dt)
+                : transform.localPosition;
+        }
+
+        public void Commit(Vector3 next, bool held, float dt)
         {
             Vector3 before = transform.localPosition;
-            Vector3 next = Vector3.SmoothDamp(before, target, ref velocity, SmoothTime);
             transform.localPosition = next;
+            velocity = held ? Vector3.zero : pendingVelocity;
+            if (held) heldFor += dt;
+            else if (!Released || (target - next).sqrMagnitude < 0.01f) heldFor = 0f;
+            Animate(next - before);
+        }
 
+        public void Teleport(Vector3 position)
+        {
+            transform.localPosition = position;
+            velocity = Vector3.zero;
+            heldFor = 0f;
+            Animate(Vector3.zero);
+        }
+
+        private void Animate(Vector3 move)
+        {
             if (realistic)
             {
-                UpdateRealistic(next - before);
+                UpdateRealistic(move);
                 return;
             }
 
-            Vector3 move = next - before;
             move.y = 0;
             if (move.sqrMagnitude > 1e-6f)
             {

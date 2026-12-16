@@ -17,16 +17,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * 프레임 1건 처리: 파싱 → 중복 필터 → MQ 발행 → ACK/NAK 응답.
- * MQ 발행(블로킹)을 위해 별도 EventExecutorGroup 에서 실행된다.
- */
 @Component
 @ChannelHandler.Sharable
 public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
 
     private static final Logger log = LoggerFactory.getLogger(TagFrameHandler.class);
-    /** 전문 원본 전용 로거 (logback-spring.xml 에서 별도 파일로 분리) */
     private static final Logger RAW = LoggerFactory.getLogger("RAW_FRAME");
 
     private final DuplicateFilter duplicateFilter;
@@ -77,13 +72,13 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
         }
 
         TagFrame.TagRead r = parsed.tagRead();
-        if (duplicateFilter.isDuplicate(r.readerId(), r.tagId())) {
+        if (duplicateFilter.isDuplicate(r.readerId(), r.tagId(), r.x(), r.y())) {
             reply(ctx, TagFrame.ACK, "duplicate");
             return;
         }
         try {
             publisher.publish(new TagReadEvent(r.readerId(), r.tagId(), r.rssi(), r.x(), r.y(), r.readAt()));
-            duplicateFilter.markAccepted(r.readerId(), r.tagId());
+            duplicateFilter.markAccepted(r.readerId(), r.tagId(), r.x(), r.y());
             reply(ctx, TagFrame.ACK, "ok");
         } catch (RuntimeException e) {
             log.error("MQ 발행 실패 - 리더 재전송 요청(NAK): {}", e.getMessage());
@@ -91,7 +86,6 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
         }
     }
 
-    /** 단말 판정은 작업자가 명시적으로 입력한 것이므로 중복 필터를 적용하지 않는다(core 에서 멱등 처리). */
     private void handleJudgement(ChannelHandlerContext ctx, TagFrame.Judgement j) {
         try {
             publisher.publishJudgement(new InspectionJudgedEvent(j.terminalId(), j.vin(), j.result(), j.defectCode(),
@@ -105,7 +99,6 @@ public class TagFrameHandler extends SimpleChannelInboundHandler<ByteBuf> {
         }
     }
 
-    /** 센서 상태는 주기 텔레메트리(최신값 덮어쓰기)라 중복 필터를 적용하지 않는다. */
     private void handleTagStatus(ChannelHandlerContext ctx, TagFrame.TagStatus s) {
         try {
             publisher.publishStatus(new TagStatusEvent(s.readerId(), s.tagId(), s.battery(), s.temperature(),

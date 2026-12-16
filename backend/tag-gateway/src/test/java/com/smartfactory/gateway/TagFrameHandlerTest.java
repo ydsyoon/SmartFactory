@@ -31,7 +31,7 @@ class TagFrameHandlerTest {
     @BeforeEach
     void setUp() {
         publisher = mock(TagReadPublisher.class);
-        var props = new GatewayProperties(0, 3, 30, 1);
+        var props = new GatewayProperties(0, 3, 1.5, 30, 1);
         var handler = new TagFrameHandler(new DuplicateFilter(props), publisher,
                 new ReaderSessionRegistry(), new SimpleMeterRegistry());
         channel = new EmbeddedChannel(
@@ -71,6 +71,20 @@ class TagFrameHandlerTest {
         assertThat(readReply()).isEqualTo(TagFrame.ACK);
         assertThat(readReply()).isEqualTo(TagFrame.ACK);
         verify(publisher, times(1)).publish(any(TagReadEvent.class));
+    }
+
+    @Test
+    void movedTagWithinWindowIsPublishedButJitterIsNot() {
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001", "10.00", "5.00")));
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001", "10.40", "5.60")));
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001", "20.00", "5.00")));
+        channel.writeInbound(Unpooled.wrappedBuffer(frame("TAG0000000000001", "21.00", "5.00")));
+
+        for (int i = 0; i < 4; i++) {
+            assertThat(readReply()).isEqualTo(TagFrame.ACK);
+        }
+        verify(publisher, times(2)).publish(any(TagReadEvent.class));
+        verify(publisher).publish(argThat((TagReadEvent e) -> e.x().compareTo(new BigDecimal("20.00")) == 0));
     }
 
     @Test
@@ -161,7 +175,11 @@ class TagFrameHandlerTest {
     }
 
     private static byte[] frame(String tagId) {
+        return frame(tagId, "10.00", "5.00");
+    }
+
+    private static byte[] frame(String tagId, String x, String y) {
         return TagFrame.encodeTagRead(new TagFrame.TagRead("RD-01", tagId, -60,
-                new BigDecimal("10.00"), new BigDecimal("5.00"), Instant.now()));
+                new BigDecimal(x), new BigDecimal(y), Instant.now()));
     }
 }

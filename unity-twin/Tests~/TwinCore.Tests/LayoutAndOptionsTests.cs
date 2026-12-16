@@ -87,6 +87,19 @@ namespace TwinCore.Tests
             Assert.Equal("wss://mes.example.com/ws", o.ServerUrl);
         }
 
+        [Fact]
+        public void Camera_view_is_parsed_from_command_line()
+        {
+            var o = new TwinOptions();
+            o.ApplyArgs(new[] { "-twinView", "300, 0.5,-35,-20,32,120" });
+            Assert.Equal(new[] { 300f, 0.5f, -35f, -20f, 32f, 120f }, o.View);
+
+            o.ApplyArgs(new[] { "-twinView", "1,2,3" });
+            Assert.Equal(300f, o.View[0]);
+            Assert.Null(TwinOptions.ParseView("1,2,3,4,5,0"));
+            Assert.Null(TwinOptions.ParseView("1,2,x,4,5,6"));
+        }
+
         [Theory]
         [InlineData("ws://localhost:8080/ws", "http://localhost:8080")]
         [InlineData("wss://mes.example.com/ws/", "https://mes.example.com")]
