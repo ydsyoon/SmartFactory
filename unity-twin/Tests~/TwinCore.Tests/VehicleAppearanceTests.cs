@@ -78,6 +78,33 @@ namespace TwinCore.Tests
         {
             Assert.Equal(180f, TrackPath.HeadingDegrees(350f, 40f, 0f, 0f, 180f));
         }
+
+        [Fact]
+        public void TrackerTurnsLengthwiseWhenLeavingTheLineForTheLift()
+        {
+            var tracker = new HeadingTracker();
+            Assert.Equal(90f, tracker.Update(338f, L));
+            Assert.Equal(90f, tracker.Update(344f, L));
+            Assert.Equal(90f, tracker.Update(350f, L));
+            Assert.Equal(180f, tracker.Update(350f, L + 6f));
+            Assert.Equal(180f, tracker.Update(350f, 65f));
+            Assert.Equal(180f, tracker.Update(350f, 74.5f));
+            Assert.Equal(270f, tracker.Update(340f, 74.5f));
+            Assert.Equal(270f, tracker.Update(308f, 74.5f));
+            Assert.Equal(0f, tracker.Update(308f, 60f));
+            Assert.Equal(0f, tracker.Update(308f, L));
+            Assert.Equal(90f, tracker.Update(314f, L));
+        }
+
+        [Fact]
+        public void TrackerIgnoresReadNoiseWhileStopped()
+        {
+            var tracker = new HeadingTracker();
+            tracker.Update(350f, 55f);
+            Assert.Equal(180f, tracker.Update(350f, 65f));
+            foreach (var y in new[] { 65.4f, 64.6f, 65.5f, 64.5f, 65.1f })
+                Assert.Equal(180f, tracker.Update(350f, y));
+        }
     }
 
     public class VisualOptionTests
