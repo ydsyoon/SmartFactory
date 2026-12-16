@@ -653,8 +653,8 @@ namespace SmartFactory.Twin
             Box(solid[SceneryLook.Cabinet], 321f, 326f, 0, 2.6f, 15.5f, 18.5f);
             Box(flat[SceneryLook.Window], 321.5f, 325.5f, 1.1f, 2.2f, 18.5f, 18.55f);
             Box(dark, 321f, 326f, 2.6f, 2.75f, 15.4f, 18.6f);
-            Box(dark, 329.3f, 329.9f, 0, 1.5f, L - 0.7f, L + 0.7f);
-            galv.AddCylinder(P(329.25f, 0.85f, L), P(328.95f, 0.85f, L), 0.55f, 20);
+            Box(dark, 328.9f, 330.3f, 0, 1.5f, L - 2.9f, L - 2.3f);
+            galv.AddCylinder(P(329.6f, 0.85f, L - 2.35f), P(329.6f, 0.85f, L - 2.05f), 0.55f, 20);
 
             var lightMat = flat[SceneryLook.TunnelLight];
             const float gate0 = 346.6f, gate1 = 353.4f;
