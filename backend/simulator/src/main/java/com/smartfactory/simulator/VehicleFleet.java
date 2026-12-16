@@ -23,6 +23,7 @@ public class VehicleFleet {
         volatile double y;
         LineScenario.Stage stage = LineScenario.Stage.LINE;
         int wait;
+        int leg;
         boolean inspected;
         int ngCount;
         int battery = 90;

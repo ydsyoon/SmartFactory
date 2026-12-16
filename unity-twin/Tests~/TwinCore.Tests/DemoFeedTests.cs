@@ -7,7 +7,6 @@ namespace TwinCore.Tests
 {
     public class DemoFeedTests
     {
-        /// <summary>데모 피드를 TwinState 에 흘려 넣으며 관찰한다.</summary>
         private static (TwinState state, List<object> all) Run(DemoFeed feed, double seconds, double frame = 1 / 30.0)
         {
             var state = new TwinState();
@@ -39,7 +38,7 @@ namespace TwinCore.Tests
             int ng = zones.IndexOf("Z-REPAIR");
             Assert.True(ng > zones.IndexOf("Z-INSP"), "검사 후 수리 구역 방문");
             Assert.Contains("Z-INSP", zones.Skip(ng));
-            Assert.Null(zones.Last()); // 라인 이탈
+            Assert.Null(zones.Last());
         }
 
         [Fact]
@@ -90,6 +89,58 @@ namespace TwinCore.Tests
             int i = statuses.IndexOf("ALARM");
             Assert.True(i >= 0);
             Assert.Contains("RUN", statuses.Skip(i + 1));
+        }
+
+        private static float MinSeparation(DemoFeed feed)
+        {
+            var p = feed.Positions().ToList();
+            float min = float.MaxValue;
+            for (int i = 0; i < p.Count; i++)
+            for (int j = i + 1; j < p.Count; j++)
+            {
+                float dx = p[i].X - p[j].X, dy = p[i].Y - p[j].Y;
+                min = System.Math.Min(min, (float)System.Math.Sqrt(dx * dx + dy * dy));
+            }
+            return min;
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.5)]
+        [InlineData(1.0)]
+        public void Cars_never_overlap_and_keep_flowing(double ngRate)
+        {
+            var feed = new DemoFeed { NgRate = ngRate };
+            int ok = 0;
+            for (double t = 0; t <= 600; t += 0.1)
+            {
+                ok += feed.Update(t).OfType<InspectionMessage>().Count(i => i.result == "OK");
+                Assert.True(MinSeparation(feed) >= DemoFeed.Gap - 0.01f, $"t={t:0.0} gap={MinSeparation(feed)}");
+            }
+            Assert.True(ok >= 25, $"ok={ok}");
+        }
+
+        [Fact]
+        public void Repair_loop_goes_straight_down_to_the_lift_and_rejoins_upstream_of_inspection()
+        {
+            var feed = new DemoFeed { NgRate = 1.0 };
+            var (_, all) = Run(feed, 150, 0.1);
+            var vin = all.OfType<InspectionMessage>().First().vin;
+            var path = all.OfType<LocationMessage>().Where(l => l.vin == vin).ToList();
+            var repair = FactoryLayout.FindZone("REPAIR");
+            var inspX = FactoryLayout.FindZone("INSP").CenterX;
+
+            int first = path.FindIndex(l => l.zoneId == "Z-REPAIR");
+            var descent = path.Take(first).Where(l => l.y > FactoryLayout.LineY + 0.01f).ToList();
+            Assert.NotEmpty(descent);
+            Assert.All(descent, l => Assert.Equal(inspX, l.x));
+            Assert.Contains(path, l => l.x == inspX && l.y == repair.CenterY);
+
+            int back = path.FindIndex(first, l => l.zoneId != "Z-REPAIR");
+            Assert.Equal(DemoFeed.ReturnLaneX, path[back].x);
+            Assert.True(path[back].x < inspX - DemoFeed.Gap);
+            var lane = path.Skip(back).TakeWhile(l => l.y > FactoryLayout.LineY + 0.01f).ToList();
+            Assert.All(lane, l => Assert.Equal(DemoFeed.ReturnLaneX, l.x));
         }
 
         [Fact]

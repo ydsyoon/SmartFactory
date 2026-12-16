@@ -3,13 +3,14 @@ using System.Collections.Generic;
 
 namespace SmartFactory.Twin.Core
 {
-    /// <summary>
-    /// 서버 없이 트윈을 시연하기 위한 오프라인 라인 시나리오. 실제 core-api 와 같은 메시지를 만든다.
-    /// 차량은 BODY → PAINT → TRIM → INSP 스테이션에서 정차하고, 검사 NG 면 REPAIR 를 거쳐 재검사(OK) 후 라인을 벗어난다.
-    /// </summary>
     public sealed class DemoFeed
     {
         public static readonly string[] DefectCodes = { "PT01", "BD02", "AS03", "EL04" };
+
+        public const float Gap = 7f;
+        private const float Epsilon = 1e-3f;
+        private const float ReturnOffset = 8f;
+        private const float ExitDepth = 5.5f;
 
         private sealed class Waypoint
         {
@@ -18,6 +19,8 @@ namespace SmartFactory.Twin.Core
             public readonly double Dwell;
             public readonly bool Inspect;
             public readonly string EquipId;
+            public bool Lift;
+            public bool Merge;
 
             public Waypoint(float x, float y, double dwell, bool inspect = false, string equipId = null)
             {
@@ -41,6 +44,9 @@ namespace SmartFactory.Twin.Core
             public double NextEmit;
             public bool Repaired;
             public bool Done;
+
+            public Waypoint Target => Index < Route.Count ? Route[Index] : null;
+            public bool Merging => WaitUntil < 0 && Target != null && Target.Merge;
         }
 
         private sealed class Equip
@@ -63,20 +69,20 @@ namespace SmartFactory.Twin.Core
         private double nextSpawn;
         private double nextAlarmCheck;
         private int seq;
+        private Car liftOwner;
 
         public double SpawnInterval { get; set; } = 7;
-        /// <summary>m/s</summary>
         public float Speed { get; set; } = 12f;
         public double StationDwell { get; set; } = 3;
         public double RepairDwell { get; set; } = 6;
         public double NgRate { get; set; } = 0.3;
-        /// <summary>초당 설비 알람 발생 확률(설비별)</summary>
         public double AlarmRatePerSecond { get; set; } = 0.004;
         public double AlarmDuration { get; set; } = 6;
-        /// <summary>위치 송신 주기(초). 실제 RTLS 리더처럼 이산적으로 보낸다.</summary>
         public double EmitInterval { get; set; } = 0.5;
 
         public int ActiveCars => cars.Count;
+
+        public static float ReturnLaneX => FactoryLayout.FindZone("REPAIR").X0 + ReturnOffset;
 
         public DemoFeed(int seed = 20261210)
         {
@@ -84,7 +90,11 @@ namespace SmartFactory.Twin.Core
             foreach (var e in FactoryLayout.Equipments) equips[e.EquipId] = new Equip();
         }
 
-        /// <summary>now(초)까지 시뮬레이션을 진행하고 그동안 생성된 메시지를 반환한다.</summary>
+        public IEnumerable<(string TagId, float X, float Y)> Positions()
+        {
+            foreach (var c in cars) yield return (c.TagId, c.X, c.Y);
+        }
+
         public IReadOnlyList<object> Update(double now)
         {
             output.Clear();
@@ -97,7 +107,6 @@ namespace SmartFactory.Twin.Core
                 foreach (var kv in equips) ReportEquipment(kv.Key, kv.Value, now);
             }
 
-            // 고정 0.1초 스텝: 프레임레이트와 무관하게 같은 시드면 같은 시나리오가 나오고, 큰 프레임 지연에도 스테이션을 건너뛰지 않는다.
             while (true)
             {
                 double t = startTime + (steps + 1) * StepSeconds;
@@ -111,23 +120,22 @@ namespace SmartFactory.Twin.Core
 
         private void Step(double now, double dt)
         {
-            if (now >= nextSpawn)
+            if (now >= nextSpawn && IsClear(null, 2, FactoryLayout.LineY))
             {
                 Spawn(now);
                 nextSpawn = now + SpawnInterval;
             }
 
-            for (int i = cars.Count - 1; i >= 0; i--)
+            foreach (var car in cars)
             {
-                var car = cars[i];
                 Move(car, now, dt);
                 if (now >= car.NextEmit || car.Done)
                 {
                     EmitLocation(car, now);
                     car.NextEmit = now + EmitInterval;
                 }
-                if (car.Done) cars.RemoveAt(i);
             }
+            cars.RemoveAll(c => c.Done);
 
             UpdateEquipments(now);
         }
@@ -154,31 +162,46 @@ namespace SmartFactory.Twin.Core
 
         private void Move(Car car, double now, double dt)
         {
-            if (car.Index >= car.Route.Count)
+            var wp = car.Target;
+            if (wp == null)
             {
                 car.Done = true;
                 return;
             }
-            var wp = car.Route[car.Index];
             if (car.WaitUntil >= 0)
             {
                 if (now < car.WaitUntil) return;
                 car.WaitUntil = -1;
+                if (wp.Lift && liftOwner == car) liftOwner = null;
                 Depart(car, wp, now);
                 car.Index++;
                 return;
             }
 
+            if (wp.Lift)
+            {
+                if (liftOwner != null && liftOwner != car) return;
+                liftOwner = car;
+            }
+
             float dx = wp.X - car.X;
             float dy = wp.Y - car.Y;
             float dist = (float)Math.Sqrt(dx * dx + dy * dy);
-            float step = (float)(Speed * dt);
-            if (dist > step)
+            float step = Math.Min((float)(Speed * dt), dist);
+            float limit = MergeLimit(car);
+
+            for (int k = 0; k < 4; k++, step *= 0.5f)
             {
-                car.X += dx / dist * step;
-                car.Y += dy / dist * step;
-                return;
+                float nx = dist > 0 ? car.X + dx / dist * step : car.X;
+                float ny = dist > 0 ? car.Y + dy / dist * step : car.Y;
+                if (nx > limit && car.X <= limit + Epsilon) nx = Math.Max(car.X, limit);
+                if (!IsClear(car, nx, ny)) continue;
+                car.X = nx;
+                car.Y = ny;
+                break;
             }
+
+            if (Math.Abs(wp.X - car.X) > Epsilon || Math.Abs(wp.Y - car.Y) > Epsilon) return;
             car.X = wp.X;
             car.Y = wp.Y;
             if (wp.Dwell > 0)
@@ -189,6 +212,35 @@ namespace SmartFactory.Twin.Core
             {
                 car.Index++;
             }
+        }
+
+        private float MergeLimit(Car car)
+        {
+            if (Math.Abs(car.Y - FactoryLayout.LineY) > Epsilon) return float.MaxValue;
+            float mergeX = ReturnLaneX;
+            if (car.X > mergeX - Gap + Epsilon) return float.MaxValue;
+            foreach (var other in cars)
+            {
+                if (other != car && other.Merging) return mergeX - Gap;
+            }
+            return float.MaxValue;
+        }
+
+        private bool IsClear(Car car, float nx, float ny)
+        {
+            foreach (var other in cars)
+            {
+                if (other == car) continue;
+                float ox = other.X - nx;
+                float oy = other.Y - ny;
+                float next = ox * ox + oy * oy;
+                if (next >= Gap * Gap - Epsilon) continue;
+                if (car == null) return false;
+                float cx = other.X - car.X;
+                float cy = other.Y - car.Y;
+                if (next < cx * cx + cy * cy - Epsilon) return false;
+            }
+            return true;
         }
 
         private void Depart(Car car, Waypoint wp, double now)
@@ -210,11 +262,21 @@ namespace SmartFactory.Twin.Core
             });
             if (!ng) return;
 
-            // NG: 수리장으로 우회 → 검사 스테이션에서 재검사
             var repair = FactoryLayout.FindZone("REPAIR");
+            float exitY = repair.Y0 + repair.Depth - ExitDepth;
+            float returnX = ReturnLaneX;
+            float holdY = FactoryLayout.LineY + Gap + 1f;
             car.Repaired = true;
-            car.Route.Insert(car.Index + 1, new Waypoint(repair.CenterX, repair.CenterY, RepairDwell));
-            car.Route.Insert(car.Index + 2, new Waypoint(wp.X, wp.Y, StationDwell, true, wp.EquipId));
+            int at = car.Index + 1;
+            car.Route.InsertRange(at, new[]
+            {
+                new Waypoint(wp.X, repair.CenterY, RepairDwell) { Lift = true },
+                new Waypoint(wp.X, exitY, 0),
+                new Waypoint(returnX, exitY, 0),
+                new Waypoint(returnX, holdY, 0),
+                new Waypoint(returnX, FactoryLayout.LineY, 0) { Merge = true },
+                new Waypoint(wp.X, wp.Y, StationDwell, true, wp.EquipId),
+            });
         }
 
         private void EmitLocation(Car car, double now)

@@ -240,7 +240,7 @@ cd backend; .\gradlew.bat build; cd ..
 - Grafana: http://localhost:3000 (`GRAFANA_USER`/`GRAFANA_PASSWORD`) → SmartFactory / SmartFactory Overview
 - 점검 수동 실행: `Invoke-RestMethod -Method Post 'http://localhost:8082/api/inspections/run?type=DAILY'` (주간: `type=WEEKLY`)
 - Alertmanager: http://localhost:9093 (발생 알람은 core-api 알람 목록에 `PROMETHEUS`로 등록)
-- 시뮬레이터 검사 시나리오: `app.simulator.ng-probability`(기본 0.3), `terminal-id`(PDA-01), `judge-delay-ticks`, `repair-ticks`
+- 시뮬레이터 검사 시나리오: `app.simulator.ng-probability`(기본 0.3), `terminal-id`(PDA-01), `judge-delay-ticks`, `repair-ticks` (차량은 8m 간격을 유지하고, NG 차량은 검사 스테이션에서 수리 리프트로 곧게 내려가 1대씩 수리받은 뒤 복귀 차선(x=308)으로 올라와 검사 앞 라인에 합류)
 - ERP 장애 모의: `Invoke-RestMethod -Method Put 'http://localhost:8081/mock/erp/fail-rate?value=1.0'`
 - ERP 작업지시 수신(인바운드) 모의: `Invoke-RestMethod -Method Post 'http://localhost:8081/mock/erp/push-work-order?count=3'` → eai-hub 가 XML 검증 후 MQ → core-api 가 MES 작업지시 등록 (인증 키: `infra\.env`의 `EAI_INBOUND_KEY`)
 

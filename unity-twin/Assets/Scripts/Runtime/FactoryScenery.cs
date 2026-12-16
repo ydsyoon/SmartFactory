@@ -150,6 +150,34 @@ namespace SmartFactory.Twin
                 flat[SceneryLook.LineWhite].AddBeam(P(349, 0.04f, fy + 0.9f), P(350, 0.04f, fy + 1.6f), 0.12f, 0.01f);
                 flat[SceneryLook.LineWhite].AddBeam(P(351, 0.04f, fy + 0.9f), P(350, 0.04f, fy + 1.6f), 0.12f, 0.01f);
             }
+
+            float rx = DemoFeed.ReturnLaneX;
+            for (int i = 0; i < 6; i++)
+            {
+                float x = rx - 3.9f + i * 1.3f;
+                Box(w, x, x + 0.65f, h0, h1, 39.5f, 42.5f);
+            }
+            foreach (var fx in new[] { rx - 1.3f, rx + 1.3f })
+            {
+                Box(w, fx - 0.06f, fx + 0.06f, 0.036f, 0.045f, L + 5.2f, 39.3f);
+                Box(w, fx - 0.06f, fx + 0.06f, 0.036f, 0.045f, 42.7f, fx < rx ? 75.8f : 73.2f);
+            }
+            Box(w, rx - 1.3f, 351.3f, 0.036f, 0.045f, 75.74f, 75.86f);
+            Box(w, rx + 1.3f, 348.7f, 0.036f, 0.045f, 73.14f, 73.26f);
+            foreach (var fx in new[] { 348.7f, 351.3f })
+                Box(w, fx - 0.06f, fx + 0.06f, 0.036f, 0.045f, 71.1f, fx < 350f ? 73.2f : 75.8f);
+            for (int i = 0; i < 5; i++)
+            {
+                float fy = 45f + i * 5f;
+                w.AddBeam(P(rx - 1f, 0.04f, fy + 1.6f), P(rx, 0.04f, fy + 0.9f), 0.12f, 0.01f);
+                w.AddBeam(P(rx + 1f, 0.04f, fy + 1.6f), P(rx, 0.04f, fy + 0.9f), 0.12f, 0.01f);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float fx = 316f + i * 8f;
+                w.AddBeam(P(fx + 1.6f, 0.04f, 73.5f), P(fx + 0.9f, 0.04f, 74.5f), 0.12f, 0.01f);
+                w.AddBeam(P(fx + 1.6f, 0.04f, 75.5f), P(fx + 0.9f, 0.04f, 74.5f), 0.12f, 0.01f);
+            }
         }
 
         private static void Structure()
@@ -629,16 +657,27 @@ namespace SmartFactory.Twin
             galv.AddCylinder(P(329.25f, 0.85f, L), P(328.95f, 0.85f, L), 0.55f, 20);
 
             var lightMat = flat[SceneryLook.TunnelLight];
+            const float gate0 = 346.6f, gate1 = 353.4f;
             for (int i = 0; i <= 20; i++)
             {
                 float x = 344f + i * 0.6f;
                 Box(lightMat, x - 0.03f, x + 0.03f, 0.25f, 2.75f, L - 2.32f, L - 2.26f);
-                Box(lightMat, x - 0.03f, x + 0.03f, 0.25f, 2.75f, L + 2.26f, L + 2.32f);
+                if (x < gate0 || x > gate1) Box(lightMat, x - 0.03f, x + 0.03f, 0.25f, 2.75f, L + 2.26f, L + 2.32f);
                 Box(lightMat, x - 0.03f, x + 0.03f, 2.75f, 2.81f, L - 2.32f, L + 2.32f);
             }
             foreach (var s in new[] { -1f, 1f })
             {
-                Box(dark, 343.6f, 356.4f, 0, 0.25f, L + s * 2.25f, L + s * 2.45f);
+                if (s < 0)
+                {
+                    Box(dark, 343.6f, 356.4f, 0, 0.25f, L + s * 2.25f, L + s * 2.45f);
+                }
+                else
+                {
+                    Box(dark, 343.6f, gate0, 0, 0.25f, L + 2.25f, L + 2.45f);
+                    Box(dark, gate1, 356.4f, 0, 0.25f, L + 2.25f, L + 2.45f);
+                    foreach (var x in new[] { gate0, gate1 })
+                        Box(dark, x - 0.1f, x + 0.1f, 0, 2.81f, L + 2.25f, L + 2.45f);
+                }
                 Box(dark, 343.6f, 356.4f, 2.81f, 3.0f, L + s * 2.25f, L + s * 2.45f);
                 foreach (var x in new[] { 343.7f, 356.3f })
                     Box(dark, x - 0.1f, x + 0.1f, 0, 3.0f, L + s * 2.25f, L + s * 2.45f);

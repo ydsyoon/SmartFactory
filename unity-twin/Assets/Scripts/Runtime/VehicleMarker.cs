@@ -13,7 +13,7 @@ namespace SmartFactory.Twin
         public static readonly Color StaleColor = new Color(0.32f, 0.3f, 0.38f);
 
         private const float SmoothTime = 0.35f;
-        private const float TurnRate = 140f;
+        private const float TurnRate = 260f;
 
         private Material bodyMaterial;
         private GameObject beacon;
@@ -25,6 +25,8 @@ namespace SmartFactory.Twin
         private bool ng;
         private bool stale;
         private VehicleState last;
+        private string lastVin;
+        private readonly HeadingTracker tracker = new HeadingTracker();
 
         private bool realistic;
         private CarModel model;
@@ -227,13 +229,12 @@ namespace SmartFactory.Twin
         {
             if (realistic)
             {
-                float dx = last != null ? s.X - last.X : 0f;
-                float dy = last != null ? s.Y - last.Y : 0f;
-                targetHeading = TrackPath.HeadingDegrees(s.X, s.Y, dx, dy, targetHeading);
+                targetHeading = tracker.Update(s.X, s.Y);
                 var nextStage = VehicleAppearance.StageFor(s.ZoneId, s.X, s.Y);
-                if (nextStage != stage || last == null || last.Vin != s.Vin) ApplyStage(nextStage, s);
+                if (nextStage != stage || last == null || lastVin != s.Vin) ApplyStage(nextStage, s);
             }
             last = s;
+            lastVin = s.Vin;
             ng = s.Ng;
             Refresh();
 
