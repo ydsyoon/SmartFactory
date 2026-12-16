@@ -6,12 +6,12 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 > **검증 범위** (Unity 2022.3.62f3, Windows)
 > - 배치 모드로 프로젝트를 임포트했고 Core·Runtime·Editor 어셈블리가 오류 없이 컴파일됐습니다. NativeWebSocket 패키지도 정상적으로 받아졌습니다.
 > - `TwinBuild.BuildWindows`로 Windows 플레이어를 빌드했습니다. 실행 파일을 데모 모드로 실행해 공장 맵, 차량, 설비 램프, 알람, HUD(한글)가 표시되는 것을 확인했습니다. 플레이어 로그에 예외는 없었습니다.
-> - Unity 비의존 로직(Core)은 xUnit 테스트(현재 68개)로 검증했습니다.
+> - Unity 비의존 로직(Core)은 xUnit 테스트(현재 82개)로 검증했습니다.
 > - 실시간 모드: `scripts\start-all.ps1 -WithSimulator`로 전체 스택을 띄우고 Windows 플레이어를 `-twinMode live -twinUser admin`으로 실행했습니다. JWT STOMP 연결 → `GET /api/twin/snapshot`(seq 139, 엔티티 40개) → `/topic/twin/delta` 델타 동기화(seq 242까지 연속)가 플레이어 로그와 HUD `동기화: 델타 동기화 seq N`으로 확인됐습니다. 차량 이동, 설비 상태·OEE·STALE, 알람, 품질 KPI, 명령 패널도 표시됐습니다.
 > - 데모 모드에서 라인 분석, 원인 진단, What-if, 체류 히트맵, 타임라인 리플레이와 LIVE 자동 복귀를 스크린샷으로 확인했습니다.
 > - 델타 갭 catch-up과 410 → 스냅샷 재동기화는 Core 단위 테스트와 core-api 통합 테스트로 검증했고, 플레이어에서 강제로 재현하지는 않았습니다. 설비 명령의 2인 승인 흐름도 core-api 통합 테스트로 검증했습니다.
 > - WebGL 빌드와 Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
-> - 실사 모드(URP 14): 배치 모드로 `TwinRenderSetup` 적용과 Windows 빌드를 마쳤습니다. `-twinCapture`로 자동 캡처한 8장(전경, 차체·도장·의장·검사 공정, 차량 근접, 출하 야드, HUD)과 `-twinVisual simple` 화면을 직접 확인했습니다. Core xUnit 68개 테스트가 통과합니다.
+> - 실사 모드(URP 14): 배치 모드로 `TwinRenderSetup` 적용과 Windows 빌드를 마쳤습니다. `-twinCapture`로 자동 캡처한 8장(전경, 차체·도장·의장·검사 공정, 차량 근접, 출하 야드, HUD)과 `-twinVisual simple` 화면을 직접 확인했습니다. Core xUnit 82개 테스트가 통과합니다.
 
 ## 실사 모드
 URP와 코드로 생성한 상세 메시를 사용합니다. 외부 에셋은 쓰지 않습니다. Core 계층(동기화, 타임라인, 분석)은 그대로 두고 표현 계층만 바꿨으며, 기존 프리미티브 표현은 `Simple` 모드로 남아 있습니다.
@@ -43,6 +43,7 @@ URP와 코드로 생성한 상세 메시를 사용합니다. 외부 에셋은 �
 | `-twinVisual realistic` (기본) | 실사 모드 |
 | `-twinVisual simple` | 프리미티브 모드(운영 HMI처럼 상태 위주로 볼 때) |
 | `-twinCapture <폴더>` | 45초 워밍업 뒤 카메라 프리셋 8개를 PNG로 저장하고 종료합니다. |
+| `-twinTour <초>` | 지정한 시간만큼 워밍업한 뒤 전경, 차체, 도장, 의장, 검사·수리, 출하 야드, HUD를 차례로 비추는 30초 카메라 투어를 재생합니다. 시연 영상 녹화용입니다. |
 
 ```
 FactoryTwin.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -twinCapture C:\shots
@@ -167,7 +168,7 @@ dotnet test "unity-twin\Tests~\TwinCore.Tests"
 - `FactoryLayout`과 `backend/core-api` 마이그레이션 SQL의 구역·설비 좌표 일치
 - 스냅샷/델타 적용, seq 갭 감지와 catch-up, 중복·역순 프레임 무시, STALE 판정, 차량 최소 간격(합류·추종 시 겹침 방지)
 - 타임라인 리플레이(배속, 탐색, LIVE 복귀), 라인 분석·OEE, 원인 진단, What-if, 히트맵 감쇠
-- 차량 외관(공정 → 조립 단계, VIN별 도장색·차종 고정), 컨베이어 경로 보간, `-twinVisual`·`-twinCapture` 인자 파싱
+- 차량 외관(공정 → 조립 단계, VIN별 도장색·차종 고정), 컨베이어 경로 보간, `-twinVisual`·`-twinCapture`·`-twinTour` 인자 파싱
 
 ## 한계
 - WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고). 이 환경의 Unity에는 WebGL 모듈이 없어 `BuildWebGL`이 `build target was unsupported`로 실패합니다. WebGL용 URP 에셋(`TwinURP-Web`)과 월드 텍스트 셰이더의 WebGL 동작은 검증하지 않았습니다.

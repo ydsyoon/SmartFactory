@@ -24,6 +24,7 @@ namespace SmartFactory.Twin.Core
         public string Password { get; set; } = "";
         public string CaptureDir { get; set; }
         public float[] View { get; set; }
+        public float TourWarmup { get; set; } = -1f;
 
         public void ApplyArgs(string[] args)
         {
@@ -47,6 +48,13 @@ namespace SmartFactory.Twin.Core
                         break;
                     case "-twinview":
                         View = ParseView(value) ?? View;
+                        i++;
+                        break;
+                    case "-twintour":
+                        if (float.TryParse(value, System.Globalization.NumberStyles.Float,
+                                System.Globalization.CultureInfo.InvariantCulture, out float warmup) &&
+                            warmup >= 0f && !float.IsInfinity(warmup))
+                            TourWarmup = warmup;
                         i++;
                         break;
                 }

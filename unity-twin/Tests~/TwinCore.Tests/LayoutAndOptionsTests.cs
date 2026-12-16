@@ -100,6 +100,20 @@ namespace TwinCore.Tests
             Assert.Null(TwinOptions.ParseView("1,2,x,4,5,6"));
         }
 
+        [Fact]
+        public void Camera_tour_warmup_is_parsed_from_command_line()
+        {
+            var o = new TwinOptions();
+            Assert.True(o.TourWarmup < 0f);
+
+            o.ApplyArgs(new[] { "-twinTour", "75.5" });
+            Assert.Equal(75.5f, o.TourWarmup);
+
+            o.ApplyArgs(new[] { "-twinTour", "-3" });
+            o.ApplyArgs(new[] { "-twinTour", "abc" });
+            Assert.Equal(75.5f, o.TourWarmup);
+        }
+
         [Theory]
         [InlineData("ws://localhost:8080/ws", "http://localhost:8080")]
         [InlineData("wss://mes.example.com/ws/", "https://mes.example.com")]

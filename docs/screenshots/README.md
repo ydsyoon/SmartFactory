@@ -14,7 +14,7 @@
 | `04c-unity-twin-inspection-ng.png` | Unity 3D 디지털 트윈 - 원인 진단, 검사 NG 차량 수리 리프트로 하강 | 캡처 완료 |
 | `04d-unity-twin-whatif.png` | Unity 3D 디지털 트윈 - What-if 시뮬레이션 (LIVE 기준선 대비 시나리오) | 캡처 완료 |
 | `05-grafana-monitoring.png` | Grafana SmartFactory Overview | 캡처 완료 |
-| `demo.mp4` | Unity 3D 디지털 트윈 시연 영상 (95초, 1920×1080, 30fps) | 녹화 완료 |
+| `demo.mp4` | Unity 3D 디지털 트윈 시연 영상 (30초, 1920×1080, 30fps, 다시점 카메라 투어) | 녹화 완료 |
 
 ## 캡처 환경 (01·02·03·03b·03c)
 - 로컬에서 `scripts\init-env.ps1` → `docker compose up -d` → `scripts\start-all.ps1 -WithSimulator`로 전체 스택을 띄우고, `frontend`에서 `npm run dev`로 React 운영 콘솔을 실연동(LIVE) 모드로 실행했습니다.
@@ -32,11 +32,11 @@
   - 04·04b: `315,0.5,-25,-40,11,28`
   - 04c: `345,0.5,-45,-20,10,34`
   - 04d: `290,0.5,-26,-35,9,40`
-  - demo: `340,0.5,-30,-35,12,34`
+- demo는 `-twinView` 대신 `-twinTour 80`으로 실행했습니다. 80초 워밍업이 끝나면 전경 → 차체 → 도장 → 의장 → 검사·수리 → 출하 야드 → HUD 순서로 30초 카메라 투어를 재생하고, 플레이어 로그에 `[TwinTour] start <UTC>`를 남깁니다.
 - HUD 탭(라인 분석, 원인 진단, What-if)과 체류 히트맵 체크박스를 조작하며 화면을 구성했습니다. What-if는 `현재 라인으로 기준선 갱신` 뒤 슬라이더를 바꾸고 `시뮬레이션 실행`을 눌렀습니다.
 - 창이 가려져도 실시간 프레임을 받도록 ffmpeg의 `gfxcapture`(Windows.Graphics.Capture)로 캡처·녹화했습니다. `gdigrab`은 백그라운드 DirectX 창에서 이전 프레임을 반환하므로 쓰지 않습니다.
   - 스크린샷: `ffmpeg -init_hw_device d3d11va -filter_complex "gfxcapture=window_exe=FactoryTwin.exe:capture_cursor=0:max_framerate=30,hwdownload,format=bgra" -frames:v 1 04-unity-digital-twin.png`
-  - 영상: 같은 필터 뒤에 `,fps=30,format=yuv420p`를 붙이고 `-t 95 -c:v libx264 -preset medium -crf 26 -movflags +faststart demo.mp4`
+  - 영상: 투어 시작 10여 초 전부터 같은 필터 뒤에 `,fps=30,format=yuv420p`를 붙여 `-t 46 -c:v libx264 -crf 18`로 녹화합니다. 이어서 로그의 투어 시작 시각과 녹화 시작 시각의 차이를 `-ss`에 넣어 `-t 30 -c:v libx264 -preset medium -crf 26 -movflags +faststart demo.mp4`로 잘라 냅니다.
 - 다시 캡처할 때는 같은 파일명으로 덮어쓰면 됩니다.
 - GitHub README는 저장소 안의 MP4를 바로 재생하지 않으므로, 루트 README는 PR에 첨부해 얻은 `user-attachments` URL로 영상을 표시하고 원본은 `demo.mp4`로 함께 보관합니다. 영상을 바꾸면 새 MP4를 이슈/PR에 첨부해 URL을 다시 받아 README에 반영하세요.
 

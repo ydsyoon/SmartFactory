@@ -148,6 +148,7 @@ namespace SmartFactory.Twin
             if (!TwinVisuals.Realistic) FactoryBuilder.EnsureLight();
             SetupCamera();
             if (!string.IsNullOrEmpty(Options.CaptureDir)) gameObject.AddComponent<TwinCapture>().Directory = Options.CaptureDir;
+            else if (Options.TourWarmup >= 0f) gameObject.AddComponent<TwinTour>().WarmupSeconds = Options.TourWarmup;
 
             State.VehicleChanged += OnVehicleChanged;
             State.VehicleRemoved += OnVehicleRemoved;
