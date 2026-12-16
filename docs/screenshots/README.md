@@ -13,17 +13,19 @@
 | `04b-unity-twin-heatmap.png` | Unity 3D 디지털 트윈 - 라인 체류 히트맵 | 캡처 완료 |
 | `04c-unity-twin-inspection-ng.png` | Unity 3D 디지털 트윈 - 원인 진단, 검사 NG 차량 수리 리프트로 하강 | 캡처 완료 |
 | `04d-unity-twin-whatif.png` | Unity 3D 디지털 트윈 - What-if 시뮬레이션 (LIVE 기준선 대비 시나리오) | 캡처 완료 |
-| `05-grafana-monitoring.png` | Grafana SmartFactory Overview | 캡처 완료 |
+| `05-grafana-monitoring.png` | Grafana SmartFactory Overview (16개 패널 전체, 최근 15분) | 캡처 완료 |
 | `demo.mp4` | Unity 3D 디지털 트윈 시연 영상 (30초, 1920×1080, 30fps, 다시점 카메라 투어) | 녹화 완료 |
 
 ## 캡처 환경 (01·02·03·03b·03c)
 - 로컬에서 `scripts\init-env.ps1` → `docker compose up -d` → `scripts\start-all.ps1 -WithSimulator`로 전체 스택을 띄우고, `frontend`에서 `npm run dev`로 React 운영 콘솔을 실연동(LIVE) 모드로 실행했습니다.
 - 차량이 라인에 고르게 보이도록 시뮬레이터를 `APP_SIMULATOR_VEHICLECOUNT=30`, `APP_SIMULATOR_VEHICLEGAP=25` 환경변수로 실행했습니다. 시뮬레이터는 라인을 통과한 차량 수만큼 새 차량을 계속 투입합니다.
 - 헤드리스 Chromium(Playwright, 1600×1000)으로 `http://localhost:3100/`에서 `admin`으로 로그인한 뒤 화면별로 실시간 데이터를 받고 캡처했습니다. 상단 연결 상태가 `실시간`(WebSocket)인 것을 확인했고, Next.js 개발 표시는 숨겼습니다.
-- 화면의 값(VIN, 시각, KPI, 알람)은 모두 시뮬레이터가 만든 데이터입니다. 알람 폭주 배너는 캡처 전 서비스 재기동으로 쌓인 미확인 알람(Prometheus ServiceDown 등) 때문에 표시된 실제 상태입니다.
+- 공장 현황과 차량 위치추적은 검사 NG 차량이 수리 구역에 들어올 때까지 기다렸다가 캡처했고, 위치추적은 목록에서 `▲NG` 차량을 선택했습니다.
+- 화면의 값(VIN, 시각, KPI, 알람)은 모두 시뮬레이터가 만든 데이터입니다. 알람 폭주 배너는 시뮬레이터가 계속 만드는 태그 과열·설비 알람이 미확인으로 쌓여 표시된 실제 상태입니다.
 
 ## 캡처 환경 (05)
-- 위와 같은 스택에서 Grafana(`http://localhost:3000`)의 SmartFactory Overview 대시보드를 헤드리스 Chromium(1500px 폭)으로 캡처했습니다.
+- 위와 같은 스택을 15분 이상 띄워 둔 뒤 Grafana(`http://localhost:3000`)의 SmartFactory Overview 대시보드를 kiosk 모드, `Last 15 minutes`로 열어 헤드리스 Chromium(1600px 폭)으로 16개 패널 전체를 캡처했습니다. 서비스를 재기동한 직후에는 15분 창에 중단 구간이 남으므로 충분히 기다린 뒤 캡처합니다.
+- 서비스별 패널(HTTP 요청·p95, Hikari, JVM Heap)은 각 서비스가 `management.metrics.tags.application`으로 붙이는 `application` 라벨을, HTTP p95는 `management.metrics.distribution.percentiles-histogram.http.server.requests`로 노출하는 히스토그램 버킷을 사용합니다.
 
 ## 캡처 환경 (04·04b·04c·04d·demo)
 - 위와 같은 백엔드 스택과 시뮬레이터(`APP_SIMULATOR_VEHICLECOUNT=30`, `APP_SIMULATOR_VEHICLEGAP=25`)를 띄우고, Unity Windows 플레이어 빌드를 1920×1080 창 모드, 실사 시각화, LIVE 모드로 실행했습니다. HUD 지표가 채워지도록 접속 후 약 75초 기다린 뒤 캡처했습니다.

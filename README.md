@@ -34,7 +34,7 @@
 **인터페이스 관제** - 리더 → tag-gateway → core-api → eai-hub → ERP / PLC → plc-connector 연계 흐름 상태, 연계 이력, 실패 건 재전송
 ![React 운영 콘솔 - 인터페이스 관제](docs/screenshots/03c-console-interfaces.png)
 
-**Grafana 모니터링** - 서비스 UP, 태그 처리 TPS, RabbitMQ 큐 적체, HTTP p95, 공정별 체류시간, 검사 NG율, 발생 중 알람
+**Grafana 모니터링** - SmartFactory Overview 대시보드 16개 패널 전체: 서비스 UP, 태그 처리 TPS, PLC 읽기 오류, EAI DLQ, 게이트웨이 수신 전문, 서비스별 HTTP 요청·p95 응답시간, Hikari 커넥션, RabbitMQ 큐 적체, JVM Heap, ERP 송신 결과, 공정별 체류시간 p95, 검사 판정·NG율, 발생 중 알람
 ![Grafana 모니터링](docs/screenshots/05-grafana-monitoring.png)
 
 ## 3. Unity 3D 디지털 트윈 실행 화면

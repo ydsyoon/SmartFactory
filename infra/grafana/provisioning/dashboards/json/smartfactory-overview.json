@@ -97,7 +97,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(sf_plc_read_errors_total[5m]))",
+          "expr": "sum(increase(sf_plc_read_errors_total[5m])) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
