@@ -2,7 +2,7 @@
 
 스마트태그 차량 위치·생산·품질·설비·연계를 한 화면에서 관제하는 **차세대 React 콘솔**입니다.
 기존 정적 대시보드(`backend/core-api/.../static/index.html`)를 대체하며, core-api 의 REST·STOMP 를 그대로 사용합니다.
-기술 선택은 현대오토에버 프론트엔드 공고(React·TypeScript·Next.js App Router·Jotai/Redux·WebSocket/Polling·OpenLayers·Three.js/R3F·Jest/RTL·디자인 시스템·OAuth2)를 기준으로 했습니다.
+기술 스택은 React·TypeScript·Next.js App Router·Jotai/Redux·WebSocket/Polling·OpenLayers·Three.js/R3F·Jest/RTL·디자인 시스템·OAuth2 입니다.
 
 ## 실행
 
