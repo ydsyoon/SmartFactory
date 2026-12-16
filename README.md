@@ -37,23 +37,26 @@
 **Grafana 모니터링** - 서비스 UP, 태그 처리 TPS, RabbitMQ 큐 적체, HTTP p95, 공정별 체류시간, 검사 NG율, 발생 중 알람
 ![Grafana 모니터링](docs/screenshots/05-grafana-monitoring.png)
 
-**시연 영상 (43초)** - 시뮬레이터 데이터가 Unity 3D 디지털 트윈에 실시간(LIVE)으로 반영되는 모습
+## 3. Unity 3D 디지털 트윈 실행 화면
+core-api에 실시간(LIVE) 연결된 Windows 플레이어 빌드(1920×1080) 화면입니다. 시뮬레이터 차량 30대가 라인을 도는 상태에서 캡처했습니다.
 
-https://github.com/user-attachments/assets/1d74f1a4-882f-45ac-8db2-1fb7c3642c07
+**시연 영상 (72초)** - 평면도 → 체류 히트맵 → 검사·수리 구역 근접과 원인 진단 → What-if 시뮬레이션 → 공장 전경과 라인 분석 순서로 LIVE 화면을 조작하는 모습
+
+__VIDEO_URL__
 
 > 영상이 재생되지 않으면 [docs/screenshots/demo.mp4](docs/screenshots/demo.mp4)를 내려받아 확인하세요.
 
-## 3. Unity 3D 디지털 트윈 실행 화면
-core-api에 실시간(LIVE) 연결된 Windows 플레이어 빌드 화면입니다.
+**공장 전경과 라인 분석** - 차체·도장·의장·검사·수리 구역의 차량 위치, 설비 RUN/STOP/ALARM/STALE 램프, 품질 KPI, 라인 처리량(JPH)·병목 구역, 2인 승인 설비 명령 패널, 타임라인
+![Unity 3D 디지털 트윈 - 공장 전경과 라인 분석](docs/screenshots/04-unity-digital-twin.png)
 
-**공장 전경** - 차체·도장·의장·검사·수리 구역과 차량 위치, 설비 상태·알람·판정 집계 HUD, 선택 차량 정보 패널
-![Unity 3D 디지털 트윈 - 공장 전경](docs/screenshots/04-unity-digital-twin.png)
+**체류 히트맵** - 검사·수리 구역 근접 시점에서 차량이 오래 머무는 위치를 노란 글로우로 표시하고, NG 차량(빨강)이 수리 경로로 이동
+![Unity 3D 디지털 트윈 - 체류 히트맵](docs/screenshots/04b-unity-twin-heatmap.png)
 
-**도장 구역 확대** - 선택한 차량(노란 표시)을 따라가며 VIN·태그·좌표·현재 구역을 표시
-![Unity 3D 디지털 트윈 - 도장 구역](docs/screenshots/04b-unity-twin-paint-zone.png)
+**원인 진단과 검사 NG** - 선택 설비의 정지 원인을 STARVED·BLOCKED·WIP·SELF 점수로 진단하고, 검사 NG 차량이 수리 구역 경로로 우회
+![Unity 3D 디지털 트윈 - 원인 진단과 검사 NG](docs/screenshots/04c-unity-twin-inspection-ng.png)
 
-**검사 구역과 NG 처리** - 검사 NG 차량(빨강, 결함코드 EL04)이 수리 구역 경로로 우회하고 NG율·수리 대기 수가 갱신됨
-![Unity 3D 디지털 트윈 - 검사 NG](docs/screenshots/04c-unity-twin-inspection-ng.png)
+**What-if 시뮬레이션** - 검사 사이클을 35.2초에서 8.2초로 줄였을 때 처리량(81.8→336.0 JPH), 리드타임(8m53s→1m49s), 병목 이동(Z-INSP→Z-PAINT)을 이산사건 시뮬레이션으로 예측
+![Unity 3D 디지털 트윈 - What-if 시뮬레이션](docs/screenshots/04d-unity-twin-whatif.png)
 
 [unity-twin](unity-twin/README.md)은 씬·프리팹 없이 공장 전체를 코드로 생성하는 Unity 2022.3 프로젝트입니다. core-api의 트윈 동기화 API(스냅샷 + seq 델타, 갭 catch-up, 410 재동기화)에 JWT로 접속해 차량, 설비 램프·OEE·STALE, 알람, 구역별 집계를 3D로 표시합니다. 타임라인 리플레이, 라인 분석·병목, 원인 진단, What-if 이산사건 시뮬레이션, 체류 히트맵, 2인 승인 설비 명령을 제공하고, 서버가 없으면 내장 데모 시나리오로 자동 전환됩니다. Windows 플레이어 빌드와 LIVE 델타 동기화를 실제로 확인했습니다.
 
