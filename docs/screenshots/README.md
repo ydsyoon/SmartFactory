@@ -34,3 +34,7 @@
   - 영상: 같은 필터 뒤에 `,fps=30,format=yuv420p`를 붙이고 `-t 72 -c:v libx264 -preset medium -crf 26 -movflags +faststart demo.mp4`
 - 다시 캡처할 때는 같은 파일명으로 덮어쓰면 됩니다.
 - GitHub README는 저장소 안의 MP4를 바로 재생하지 않으므로, 루트 README는 PR에 첨부해 얻은 `user-attachments` URL로 영상을 표시하고 원본은 `demo.mp4`로 함께 보관합니다. 영상을 바꾸면 새 MP4를 이슈/PR에 첨부해 URL을 다시 받아 README에 반영하세요.
+
+## 캡처 환경 (06a~06f, 실사 모드)
+- 서버 없이 데모 모드로 Unity Windows 플레이어를 실행하고 내장 자동 캡처를 사용했습니다. 45초 워밍업 뒤 카메라 프리셋별 PNG를 저장하고, 1280px JPG로 줄여 보관합니다.
+  `FactoryTwin.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -twinCapture <폴더>`

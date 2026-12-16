@@ -2,9 +2,6 @@ using UnityEngine;
 
 namespace SmartFactory.Twin
 {
-    /// <summary>
-    /// 궤도 카메라. 우클릭 드래그 회전 / 휠클릭 드래그·WASD 이동 / 휠 줌 / 1·2·3 프리셋 / Follow 대상 추적.
-    /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class CameraRig : MonoBehaviour
     {
@@ -12,7 +9,7 @@ namespace SmartFactory.Twin
         public float pitch = 55f;
         public float distance = 320f;
         public Vector3 pivot;
-        public float minDistance = 15f;
+        public float minDistance = 4f;
         public float maxDistance = 900f;
         public float rotateSpeed = 0.25f;
         public float keyPanSpeed = 120f;
@@ -25,10 +22,8 @@ namespace SmartFactory.Twin
         private float[] presetDistance = { 320f, 420f, 110f };
         private float[] presetYaw = { 0f, 0f, -25f };
 
-        /// <summary>설정하면 pivot 이 대상 위치를 따라간다.</summary>
         public Transform Follow { get; set; }
 
-        /// <summary>scale 이 반영된 공장 범위로 프리셋을 계산한다.</summary>
         public void Configure(float width, float depth, Vector3 inspectionFocus)
         {
             var center = new Vector3(width / 2f, 0, -depth / 2f);
@@ -57,6 +52,21 @@ namespace SmartFactory.Twin
                 distance = targetDistance;
                 Place();
             }
+        }
+
+        public void SetView(Vector3 newPivot, float newYaw, float newPitch, float newDistance, bool snap = true)
+        {
+            Follow = null;
+            targetPivot = newPivot;
+            targetYaw = newYaw;
+            targetPitch = Mathf.Clamp(newPitch, 2f, 89.9f);
+            targetDistance = Mathf.Clamp(newDistance, minDistance, maxDistance);
+            if (!snap) return;
+            pivot = targetPivot;
+            yaw = targetYaw;
+            pitch = targetPitch;
+            distance = targetDistance;
+            Place();
         }
 
         private void Awake()

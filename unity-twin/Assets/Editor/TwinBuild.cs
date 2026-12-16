@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace SmartFactory.Twin.Editor
 {
-    /// <summary>
-    /// 배치 빌드:
-    /// Unity -batchmode -quit -projectPath unity-twin -executeMethod SmartFactory.Twin.Editor.TwinBuild.BuildWindows -logFile -
-    /// </summary>
     public static class TwinBuild
     {
         [MenuItem("SmartFactory/Build/Windows")]
@@ -21,7 +17,8 @@ namespace SmartFactory.Twin.Editor
         private static void Build(BuildTarget target, string output)
         {
             TwinSceneMenu.EnsureScene();
-            PlayerSettings.runInBackground = true; // 창이 비활성이어도 STOMP 수신/데모 진행
+            TwinRenderSetup.Apply(target);
+            PlayerSettings.runInBackground = true;
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { TwinSceneMenu.ScenePath },
@@ -30,6 +27,7 @@ namespace SmartFactory.Twin.Editor
                 options = BuildOptions.None,
             };
             var report = BuildPipeline.BuildPlayer(options);
+            if (target == BuildTarget.WebGL) TwinRenderSetup.Apply(BuildTarget.StandaloneWindows64);
             var summary = report.summary;
             if (summary.result == BuildResult.Succeeded)
             {

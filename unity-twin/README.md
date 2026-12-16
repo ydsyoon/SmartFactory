@@ -6,11 +6,47 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 > **검증 범위** (Unity 2022.3.62f3, Windows)
 > - 배치 모드로 프로젝트를 임포트했고 Core·Runtime·Editor 어셈블리가 오류 없이 컴파일됐습니다. NativeWebSocket 패키지도 정상적으로 받아졌습니다.
 > - `TwinBuild.BuildWindows`로 Windows 플레이어를 빌드했습니다. 실행 파일을 데모 모드로 실행해 공장 맵, 차량, 설비 램프, 알람, HUD(한글)가 표시되는 것을 확인했습니다. 플레이어 로그에 예외는 없었습니다.
-> - Unity 비의존 로직(Core)은 xUnit 53개 테스트로 검증했습니다.
+> - Unity 비의존 로직(Core)은 xUnit 테스트(현재 68개)로 검증했습니다.
 > - 실시간 모드: `scripts\start-all.ps1 -WithSimulator`로 전체 스택을 띄우고 Windows 플레이어를 `-twinMode live -twinUser admin`으로 실행했습니다. JWT STOMP 연결 → `GET /api/twin/snapshot`(seq 139, 엔티티 40개) → `/topic/twin/delta` 델타 동기화(seq 242까지 연속)가 플레이어 로그와 HUD `동기화: 델타 동기화 seq N`으로 확인됐습니다. 차량 이동, 설비 상태·OEE·STALE, 알람, 품질 KPI, 명령 패널도 표시됐습니다.
 > - 데모 모드에서 라인 분석, 원인 진단, What-if, 체류 히트맵, 타임라인 리플레이와 LIVE 자동 복귀를 스크린샷으로 확인했습니다.
 > - 델타 갭 catch-up과 410 → 스냅샷 재동기화는 Core 단위 테스트와 core-api 통합 테스트로 검증했고, 플레이어에서 강제로 재현하지는 않았습니다. 설비 명령의 2인 승인 흐름도 core-api 통합 테스트로 검증했습니다.
 > - WebGL 빌드와 Input System 패키지 전용 입력 경로(`TWIN_INPUT_SYSTEM`)는 실제로 실행하지 않았습니다.
+> - 실사 모드(URP 14): 배치 모드로 `TwinRenderSetup` 적용과 Windows 빌드를 마쳤습니다. `-twinCapture`로 자동 캡처한 8장(전경, 차체·도장·의장·검사 공정, 차량 근접, 출하 야드, HUD)과 `-twinVisual simple` 화면을 직접 확인했습니다. Core xUnit 68개 테스트가 통과합니다.
+
+## 실사 모드
+URP와 코드로 생성한 상세 메시를 사용합니다. 외부 에셋은 쓰지 않습니다. Core 계층(동기화, 타임라인, 분석)은 그대로 두고 표현 계층만 바꿨으며, 기존 프리미티브 표현은 `Simple` 모드로 남아 있습니다.
+
+| 차체 공정 | 도장 공정 |
+|---|---|
+| ![차체](../docs/screenshots/06a-twin-real-body.jpg) | ![도장](../docs/screenshots/06b-twin-real-paint.jpg) |
+| **의장 라인** | **검사·수리** |
+| ![의장](../docs/screenshots/06c-twin-real-trim.jpg) | ![검사](../docs/screenshots/06d-twin-real-inspection.jpg) |
+| **차량 근접** | **출하 야드** |
+| ![근접](../docs/screenshots/06e-twin-real-closeup.jpg) | ![야드](../docs/screenshots/06f-twin-real-yard.jpg) |
+
+| 요소 | 내용 |
+|---|---|
+| 차량 | 세단, SUV, 해치백 3종의 절차적 메시(라운드 차체, 휠·타이어, 유리, 램프, 미러)입니다. 공정 단계별로 다르게 그립니다. BODY는 BIW(무도장 강판), PAINT는 프라이머에서 클리어코트로 바뀌고, TRIM은 유리·내장·휠이 조립되며, INSP·출하는 완성차입니다. 도장색과 차종은 VIN 해시로 고정됩니다(`VehicleAppearance`). |
+| 상태 표현 | NG 차량은 빨간 경광등과 결함 코드, 미매핑은 반투명 회색, STALE은 흐리게 표시합니다. 선택하면 링이 표시됩니다. |
+| 공장 | 철골 기둥과 트러스, 외벽(위쪽은 잘라낸 컷어웨이), 바닥 도장선, 안전 펜스, 차체 공정 용접 셀, 유리 도장 부스, 의장 랙과 작업자, 검사 터널과 수리 베이, 출하 야드와 주차 차량, 잔디와 도로입니다. |
+| 설비 애니메이션 | 산업용 로봇(용접 스파크, 도장 미스트), 작업자, AGV 셔틀이 설비 상태(RUN/STOP/ALARM)와 공정 내 차량 유무에 따라 움직입니다. |
+| 렌더링 | Linear 색공간, 4096 그림자 4 캐스케이드, SSAO, ACES 톤매핑, Bloom, 비네트, 절차적 스카이박스와 반사 프로브, 거리 안개를 사용합니다. 라벨은 깊이 테스트를 하는 전용 셰이더(`SmartFactory/WorldText`)로 그려 벽 뒤에서는 가려집니다. |
+| 품질 단계 | Windows는 `TwinURP-High`, WebGL은 `TwinURP-Web`(그림자 2048·2 캐스케이드, SSAO 없음)을 씁니다. |
+
+### 렌더 설정
+- 빌드(`TwinBuild`)할 때 `TwinRenderSetup`이 URP 에셋, 렌더러, 머티리얼(`Assets/Resources/TwinMaterials`)을 만들거나 갱신하고 대상 플랫폼에 맞는 파이프라인을 지정합니다.
+- 에디터에서는 메뉴 **SmartFactory > Setup Realistic Rendering** 으로 직접 적용합니다. 배치 모드: `-executeMethod SmartFactory.Twin.Editor.TwinRenderSetup.Setup`.
+
+### 실행 인자
+| 인자 | 동작 |
+|---|---|
+| `-twinVisual realistic` (기본) | 실사 모드 |
+| `-twinVisual simple` | 프리미티브 모드(운영 HMI처럼 상태 위주로 볼 때) |
+| `-twinCapture <폴더>` | 45초 워밍업 뒤 카메라 프리셋 8개를 PNG로 저장하고 종료합니다. |
+
+```
+FactoryTwin.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -twinCapture C:\shots
+```
 
 ## 주요 기능
 | 기능 | 내용 |
@@ -18,7 +54,7 @@ core-api의 WebSocket(STOMP `/ws`)과 REST API에 연결해 공정 구역, 차�
 | 공장 맵 | BODY, PAINT, TRIM, INSP 구역 바닥, 경계선, 구역명, 컨베이어 레일, REPAIR 분기선. 좌표와 설비 위치는 core-api 마이그레이션 SQL과 동일합니다(테스트로 대조). |
 | 상태 동기화 | 스냅샷 + 순번(seq) 델타 방식입니다. 시작 시 `GET /api/twin/snapshot`으로 전체 상태를 받고 `/topic/twin/delta`를 순서대로 적용합니다. 순번이 끊기면 `GET /api/twin/delta?from=`으로 메우고, 이력이 만료(410)되면 스냅샷부터 다시 받습니다. 트윈 API가 없는 서버(404)에서는 기존 4개 토픽으로 동작합니다. |
 | 데이터 품질 | 값마다 원천 시각과 품질(GOOD/UNCERTAIN)을 유지합니다. 일정 시간 갱신이 없는 차량·설비는 STALE로 표시(차량은 흐리게, 설비는 보라색 램프)하고 HUD에 개수를 보여줍니다. |
-| 차량 | 프리미티브로 만든 차체와 VIN 라벨. 정상은 파랑, 검사 NG는 빨강과 경광등에 결함코드 표시, 태그 미매핑은 회색입니다. 위치 사이는 부드럽게 보간합니다. |
+| 차량 | 실사 모드는 공정 단계별 차체(위 "실사 모드"), Simple 모드는 프리미티브 차체입니다. VIN 라벨을 달고, 검사 NG는 경광등과 결함코드, 태그 미매핑은 회색으로 표시합니다. 위치 사이는 부드럽게 보간합니다. |
 | 설비 | 설비 좌표마다 스택 램프를 둡니다. RUN 초록, STOP 회색, ALARM 빨강 점멸이며 생산 카운터와 OEE(가동률 × 성능 × 품질)를 표시합니다. 클릭하면 선택 링이 표시되고 명령 대상이 됩니다. |
 | 타임라인 | 수신한 이벤트를 메모리에 기록합니다. 하단 바에서 일시정지, 1·2·5·10배속 재생, 슬라이더로 과거 시점을 되돌려 볼 수 있습니다. 재생이 끝에 도달하면 자동으로 LIVE로 돌아갑니다. |
 | 라인 분석 | 처리량(JPH), 평균 리드타임, 직행률, 최근 10분 NG율, 최다 결함, 공정별 체류시간을 실시간으로 계산하고 병목 공정을 표시합니다. |
@@ -98,15 +134,25 @@ Assets/
     WhatIfSimulator.cs    공정 사이클·대수 변경 시나리오 비교
     HeatmapGrid.cs     반감기 누적 체류 격자
     DemoFeed.cs        오프라인 시나리오 (고정 0.1초 스텝, 시드 고정이라 결정적)
-    TwinOptions.cs     실행 인자, ws → http 주소 변환
+    TwinOptions.cs     실행 인자, ws → http 주소 변환, 표현 모드, 캡처 폴더
+    VehicleAppearance.cs  공정 → 조립 단계, VIN → 도장색·차종
+    TrackPath.cs       컨베이어 경로 보간
   Scripts/Runtime/   SmartFactory.Twin (MonoBehaviour)
+    MeshKit.cs / CarMeshFactory.cs  절차적 메시 (차체 단면 로프트, 휠, 유리)
+    TwinMaterials.cs / TwinTextures.cs / CarLook.cs / SceneryLook.cs  URP 머티리얼, 절차적 텍스처
+    FactoryScenery.cs  실사 공장 (건물, 셀, 부스, 랙, 야드, 라벨)
+    TwinRobot.cs / TwinWorker.cs / TwinShuttle.cs / StationActivity.cs  설비·작업자 애니메이션
+    TwinAtmosphere.cs  조명, 스카이박스, 반사 프로브, 포스트 프로세싱
+    TwinCapture.cs     자동 스크린샷
     FactoryTwin.cs     데이터 소스 전환, 동기화 펌프, 타임라인, 분석, 마커 갱신, 선택, REST 연동
     StompClient.cs     NativeWebSocket 위 STOMP 클라이언트 (자동 재연결, 하트비트)
     TwinRestClient.cs  JWT 로그인, 트윈 스냅샷·델타, 설비 상태, KPI, 명령 요청·승인·반려 (UnityWebRequest)
     FactoryBuilder.cs  공장 지오메트리 절차적 생성
     HeatmapOverlay.cs  체류 히트맵 텍스처 오버레이
     VehicleMarker.cs / EquipmentMarker.cs / CameraRig.cs / TwinHud.cs / TwinInput.cs ...
-  Editor/            SmartFactory.Twin.Editor (씬 생성, 배치 빌드)
+  Editor/            SmartFactory.Twin.Editor (씬 생성, 배치 빌드, URP 렌더 설정)
+  Resources/Shaders/TwinWorldText.shader  깊이 테스트 월드 텍스트
+  Resources/TwinMaterials/, Settings/      TwinRenderSetup이 생성하는 머티리얼·URP 에셋
 Tests~/TwinCore.Tests  Core xUnit 테스트 (Unity는 ~ 폴더를 무시)
 ```
 
@@ -120,10 +166,12 @@ dotnet test "unity-twin\Tests~\TwinCore.Tests"
 - `FactoryLayout`과 `backend/core-api` 마이그레이션 SQL의 구역·설비 좌표 일치
 - 스냅샷/델타 적용, seq 갭 감지와 catch-up, 중복·역순 프레임 무시, STALE 판정
 - 타임라인 리플레이(배속, 탐색, LIVE 복귀), 라인 분석·OEE, 원인 진단, What-if, 히트맵 감쇠
+- 차량 외관(공정 → 조립 단계, VIN별 도장색·차종 고정), 컨베이어 경로 보간, `-twinVisual`·`-twinCapture` 인자 파싱
 
 ## 한계
-- WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고).
+- WebGL 빌드는 실제로 실행하지 않았습니다(위 검증 범위 참고). 이 환경의 Unity에는 WebGL 모듈이 없어 `BuildWebGL`이 `build target was unsupported`로 실패합니다. WebGL용 URP 에셋(`TwinURP-Web`)과 월드 텍스트 셰이더의 WebGL 동작은 검증하지 않았습니다.
+- 실사 모드의 차량·설비·건물은 코드로 만든 근사 모델입니다. CAD 기반 정밀 모델이 필요하면 FBX로 교체해야 합니다(`CarMeshFactory`, `FactoryScenery`). 내부가 보이도록 지붕은 열어 두었습니다.
+- 로봇과 작업자 동작은 시각 연출이며 실제 설비 궤적이나 PLC 신호를 반영하지 않습니다(상태와 차량 유무만 반영).
 - Windows에서 Unity Mono의 DNS 조회는 호스트명 등에 한글(비ASCII)이 있으면 `Illegal byte sequence`로 실패합니다(WebSocket 오류: `Unable to connect to the remote server`). 그래서 `localhost`는 `127.0.0.1`로 바꿔 접속합니다(`TwinOptions.SocketUrl`). 원격 서버에 연결할 때도 같은 오류가 나면 `-twinServer`에 IP 주소를 지정합니다.
-- 머티리얼은 프리미티브의 Standard 셰이더를 복제해 씁니다. 그래서 `ProjectSettings/GraphicsSettings.asset`의 Always Included Shaders에 Standard가 들어 있어야 합니다. 빠지면 플레이어 빌드에서 마젠타로 표시됩니다.
+- 모든 머티리얼은 URP Lit 기반입니다(`TwinMaterials`). 새 프리미티브를 만들 때 기본 Standard 머티리얼을 그대로 두면 URP 플레이어에서 보이지 않으므로 반드시 `TwinMaterials`의 머티리얼을 지정해야 합니다.
 - WebGL 빌드에서는 OS 폰트를 쓸 수 없어 한글 라벨이 깨질 수 있습니다. 필요하면 한글 TTF를 `Assets/Resources`에 넣고 `TwinVisuals`에서 불러와야 합니다.
-- 차량과 설비는 프리미티브 도형입니다. 실제 3D 모델(FBX)로 바꾸려면 `VehicleMarker`/`EquipmentMarker`의 생성부를 교체합니다.
