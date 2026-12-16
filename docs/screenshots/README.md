@@ -9,10 +9,10 @@
 | `03-console-mes.png` | React 운영 콘솔 - MES 생산 (체류시간, 작업지시, 공정실적, YARD) | 캡처 완료 |
 | `03b-console-quality.png` | React 운영 콘솔 - 품질 (NG율·직행률, 결함코드 파레토, 실시간 판정) | 캡처 완료 |
 | `03c-console-interfaces.png` | React 운영 콘솔 - 인터페이스 관제 (연계 흐름, 연계 이력) | 캡처 완료 |
-| `04-unity-digital-twin.png` | Unity 3D 디지털 트윈 - 공장 전경과 라인 분석 (데모) | 캡처 완료 |
-| `04b-unity-twin-heatmap.png` | Unity 3D 디지털 트윈 - 검사·수리 구역 체류 히트맵 | 캡처 완료 |
-| `04c-unity-twin-inspection-ng.png` | Unity 3D 디지털 트윈 - 원인 진단, 검사 NG 차량 수리 구역 우회 | 캡처 완료 |
-| `04d-unity-twin-whatif.png` | Unity 3D 디지털 트윈 - What-if 시뮬레이션 (검사 사이클 단축 효과) | 캡처 완료 |
+| `04-unity-digital-twin.png` | Unity 3D 디지털 트윈 - 공장 전경과 라인 분석 (LIVE, 실사) | 캡처 완료 |
+| `04b-unity-twin-heatmap.png` | Unity 3D 디지털 트윈 - 라인 체류 히트맵 | 캡처 완료 |
+| `04c-unity-twin-inspection-ng.png` | Unity 3D 디지털 트윈 - 원인 진단, 검사 NG 차량 수리 리프트로 하강 | 캡처 완료 |
+| `04d-unity-twin-whatif.png` | Unity 3D 디지털 트윈 - What-if 시뮬레이션 (LIVE 기준선 대비 시나리오) | 캡처 완료 |
 | `05-grafana-monitoring.png` | Grafana SmartFactory Overview | 캡처 완료 |
 | `demo.mp4` | Unity 3D 디지털 트윈 시연 영상 (95초, 1920×1080, 30fps) | 녹화 완료 |
 
@@ -26,10 +26,14 @@
 - 위와 같은 스택에서 Grafana(`http://localhost:3000`)의 SmartFactory Overview 대시보드를 헤드리스 Chromium(1500px 폭)으로 캡처했습니다.
 
 ## 캡처 환경 (04·04b·04c·04d·demo)
-- 서버 없이 Unity Windows 플레이어 빌드를 1920×1080 창 모드, 데모 모드, 단순 시각화(`simple`)로 실행했습니다. 실사 모드는 지붕 때문에 HUD와 함께 차량 흐름을 보기 어렵습니다.
-  `FactoryTwin.exe -twinMode demo -twinVisual simple -screen-fullscreen 0 -screen-width 1920 -screen-height 1080`
-- LIVE 화면이 필요하면 백엔드 스택과 시뮬레이터를 위와 같이 띄우고 `-twinMode live -twinUser admin -twinPassword <APP_ADMIN_PASSWORD>`로 실행합니다.
-- 카메라 프리셋(`1` 전경, `2` 평면도, `3` 검사·수리 근접)과 HUD 탭(라인 분석, 원인 진단, What-if), 체류 히트맵 체크박스를 조작하며 화면을 구성했습니다.
+- 위와 같은 백엔드 스택과 시뮬레이터(`APP_SIMULATOR_VEHICLECOUNT=30`, `APP_SIMULATOR_VEHICLEGAP=25`)를 띄우고, Unity Windows 플레이어 빌드를 1920×1080 창 모드, 실사 시각화, LIVE 모드로 실행했습니다. HUD 지표가 채워지도록 접속 후 약 75초 기다린 뒤 캡처했습니다.
+  `FactoryTwin.exe -twinMode live -twinUser admin -twinPassword <APP_ADMIN_PASSWORD> -twinView <x,y,z,yaw,pitch,distance> -screen-fullscreen 0 -screen-width 1920 -screen-height 1080`
+- 지붕 트러스에 가리지 않도록 `-twinView`로 카메라 높이 약 7m 이하의 실내 시점을 지정했습니다.
+  - 04·04b: `315,0.5,-25,-40,11,28`
+  - 04c: `345,0.5,-45,-20,10,34`
+  - 04d: `290,0.5,-26,-35,9,40`
+  - demo: `340,0.5,-30,-35,12,34`
+- HUD 탭(라인 분석, 원인 진단, What-if)과 체류 히트맵 체크박스를 조작하며 화면을 구성했습니다. What-if는 `현재 라인으로 기준선 갱신` 뒤 슬라이더를 바꾸고 `시뮬레이션 실행`을 눌렀습니다.
 - 창이 가려져도 실시간 프레임을 받도록 ffmpeg의 `gfxcapture`(Windows.Graphics.Capture)로 캡처·녹화했습니다. `gdigrab`은 백그라운드 DirectX 창에서 이전 프레임을 반환하므로 쓰지 않습니다.
   - 스크린샷: `ffmpeg -init_hw_device d3d11va -filter_complex "gfxcapture=window_exe=FactoryTwin.exe:capture_cursor=0:max_framerate=30,hwdownload,format=bgra" -frames:v 1 04-unity-digital-twin.png`
   - 영상: 같은 필터 뒤에 `,fps=30,format=yuv420p`를 붙이고 `-t 95 -c:v libx264 -preset medium -crf 26 -movflags +faststart demo.mp4`
@@ -37,5 +41,5 @@
 - GitHub README는 저장소 안의 MP4를 바로 재생하지 않으므로, 루트 README는 PR에 첨부해 얻은 `user-attachments` URL로 영상을 표시하고 원본은 `demo.mp4`로 함께 보관합니다. 영상을 바꾸면 새 MP4를 이슈/PR에 첨부해 URL을 다시 받아 README에 반영하세요.
 
 ## 캡처 환경 (06a~06f, 실사 모드)
-- 서버 없이 데모 모드로 Unity Windows 플레이어를 실행하고 내장 자동 캡처를 사용했습니다. 45초 워밍업 뒤 카메라 프리셋별 PNG를 저장하고, 1280px JPG로 줄여 보관합니다.
-  `FactoryTwin.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -twinCapture <폴더>`
+- 같은 백엔드 스택에 LIVE 모드로 접속해 Unity Windows 플레이어의 내장 자동 캡처를 사용했습니다. 45초 워밍업 뒤 카메라 프리셋별 PNG를 저장하고, 1280px JPG로 줄여 보관합니다.
+  `FactoryTwin.exe -twinMode live -twinUser admin -twinPassword <APP_ADMIN_PASSWORD> -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -twinCapture <폴더>`
