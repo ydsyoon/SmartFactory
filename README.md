@@ -42,7 +42,7 @@ core-api에 실시간(LIVE) 연결된 Windows 플레이어 빌드(1920×1080) �
 
 **시연 영상 (72초)** - 평면도 → 체류 히트맵 → 검사·수리 구역 근접과 원인 진단 → What-if 시뮬레이션 → 공장 전경과 라인 분석 순서로 LIVE 화면을 조작하는 모습
 
-__VIDEO_URL__
+https://github.com/user-attachments/assets/9f473c1c-6298-44cc-801b-c964cb76429d
 
 > 영상이 재생되지 않으면 [docs/screenshots/demo.mp4](docs/screenshots/demo.mp4)를 내려받아 확인하세요.
 
