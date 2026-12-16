@@ -112,6 +112,54 @@ class LineScenarioTest {
         assertThat(completed).isGreaterThan(40);
     }
 
+    @Test
+    void mergingVehicleYieldsToLineVehicleAlreadyPastTheStopLine() {
+        VehicleFleet.Vehicle merging = new VehicleFleet.Vehicle("M", "KMHM", "WO-M", "GV80",
+                LineScenario.RETURN_X, LineScenario.MERGE_HOLD_Y);
+        merging.stage = LineScenario.Stage.MERGING;
+        merging.ngCount = 1;
+        VehicleFleet.Vehicle line = new VehicleFleet.Vehicle("L", "KMHL", "WO-L", "GV80",
+                LineScenario.RETURN_X - LineScenario.GAP + 1.25, LineScenario.LINE_Y);
+        List<VehicleFleet.Vehicle> vehicles = List.of(merging, line);
+        LineScenario scenario = new LineScenario(4, 10, 0, 2, 3, () -> 0.9);
+        Recorder recorder = new Recorder();
+        for (int t = 0; t < 120 && (merging.x <= VehicleFleet.LINE_END || line.x <= VehicleFleet.LINE_END); t++) {
+            scenario.tick(vehicles, recorder);
+            if (merging.x <= VehicleFleet.LINE_END && line.x <= VehicleFleet.LINE_END) {
+                assertThat(Math.hypot(merging.x - line.x, merging.y - line.y)).as("tick %d", t)
+                        .isGreaterThanOrEqualTo(LineScenario.GAP - 1e-6);
+            }
+        }
+        assertThat(line.x).isGreaterThan(VehicleFleet.LINE_END);
+        assertThat(merging.x).isGreaterThan(VehicleFleet.LINE_END);
+    }
+
+    @Test
+    void denseLineWithRepairLoopNeverDeadlocks() {
+        Random rnd = new Random(7);
+        VehicleFleet fleet = new VehicleFleet(30, 25, LocalDateTime::now);
+        LineScenario scenario = new LineScenario(4, 10, 0.3, 3, 5, rnd::nextDouble);
+        Recorder recorder = new Recorder();
+        int completed = 0;
+        int idle = 0;
+        for (int t = 0; t < 4000; t++) {
+            List<double[]> before = fleet.vehicles().stream().map(v -> new double[] {v.x, v.y}).toList();
+            scenario.tick(fleet.vehicles(), recorder);
+            boolean moved = false;
+            for (int i = 0; i < before.size(); i++) {
+                VehicleFleet.Vehicle v = fleet.vehicles().get(i);
+                moved |= v.x != before.get(i)[0] || v.y != before.get(i)[1];
+            }
+            idle = moved ? 0 : idle + 1;
+            assertThat(idle).as("tick %d", t).isLessThan(20);
+            completed += fleet.removeFinished();
+            while (fleet.vehicles().size() < 30) {
+                fleet.add(fleet.create());
+            }
+        }
+        assertThat(completed).isGreaterThan(300);
+    }
+
     private static int indexOfJudge(List<Event> events, String value) {
         for (int i = 0; i < events.size(); i++) {
             if (events.get(i).kind().equals("JD") && events.get(i).value().equals(value)) {
