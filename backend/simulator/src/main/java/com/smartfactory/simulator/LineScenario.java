@@ -117,6 +117,9 @@ final class LineScenario {
             }
             case RETURNING -> returning(v, all);
             case MERGING -> {
+                if (lineVehicleApproachingMerge(v, all)) {
+                    return;
+                }
                 if (moveToward(v, RETURN_X, LINE_Y, all)) {
                     v.inspected = false;
                     v.stage = Stage.LINE;
@@ -179,6 +182,16 @@ final class LineScenario {
             }
         }
         return Double.MAX_VALUE;
+    }
+
+    private static boolean lineVehicleApproachingMerge(VehicleFleet.Vehicle v, List<VehicleFleet.Vehicle> all) {
+        for (VehicleFleet.Vehicle o : all) {
+            if (o != v && o.stage == Stage.LINE && Math.abs(o.y - LINE_Y) <= EPS
+                    && o.x > RETURN_X - GAP + EPS && o.x <= RETURN_X + EPS) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean clear(VehicleFleet.Vehicle v, double nx, double ny, List<VehicleFleet.Vehicle> all) {

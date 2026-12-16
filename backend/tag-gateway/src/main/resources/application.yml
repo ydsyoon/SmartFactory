@@ -14,6 +14,7 @@ app:
   gateway:
     tcp-port: 9000
     duplicate-window-seconds: 3
+    duplicate-distance-meters: 1.5
     idle-timeout-seconds: 30
     worker-threads: 8
 

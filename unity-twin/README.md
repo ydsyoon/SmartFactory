@@ -54,7 +54,7 @@ FactoryTwin.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -twi
 | 공장 맵 | BODY, PAINT, TRIM, INSP 구역 바닥, 경계선, 구역명, 컨베이어 레일, REPAIR 분기선. 좌표와 설비 위치는 core-api 마이그레이션 SQL과 동일합니다(테스트로 대조). |
 | 상태 동기화 | 스냅샷 + 순번(seq) 델타 방식입니다. 시작 시 `GET /api/twin/snapshot`으로 전체 상태를 받고 `/topic/twin/delta`를 순서대로 적용합니다. 순번이 끊기면 `GET /api/twin/delta?from=`으로 메우고, 이력이 만료(410)되면 스냅샷부터 다시 받습니다. 트윈 API가 없는 서버(404)에서는 기존 4개 토픽으로 동작합니다. |
 | 데이터 품질 | 값마다 원천 시각과 품질(GOOD/UNCERTAIN)을 유지합니다. 일정 시간 갱신이 없는 차량·설비는 STALE로 표시(차량은 흐리게, 설비는 보라색 램프)하고 HUD에 개수를 보여줍니다. |
-| 차량 | 실사 모드는 공정 단계별 차체(위 "실사 모드"), Simple 모드는 프리미티브 차체입니다. VIN 라벨을 달고, 검사 NG는 경광등과 결함코드, 태그 미매핑은 회색으로 표시합니다. 위치 사이는 부드럽게 보간합니다. |
+| 차량 | 실사 모드는 공정 단계별 차체(위 "실사 모드"), Simple 모드는 프리미티브 차체입니다. VIN 라벨을 달고, 검사 NG는 경광등과 결함코드, 태그 미매핑은 회색으로 표시합니다. 위치 사이는 부드럽게 보간하되, 매 프레임 모든 차량의 다음 위치를 한 번에 조정해 차량 중심 간격이 6m(차체 최대 4.75m) 미만으로 좁혀지는 이동은 막습니다(`VehicleSpacing`). 막힌 차량은 앞차가 비킬 때까지 기다리고, STALE 차량은 막지 않으며, 12초 넘게 막히면 교착 방지를 위해 풀어 줍니다. |
 | 설비 | 설비 좌표마다 스택 램프를 둡니다. RUN 초록, STOP 회색, ALARM 빨강 점멸이며 생산 카운터와 OEE(가동률 × 성능 × 품질)를 표시합니다. 클릭하면 선택 링이 표시되고 명령 대상이 됩니다. |
 | 타임라인 | 수신한 이벤트를 메모리에 기록합니다. 하단 바에서 일시정지, 1·2·5·10배속 재생, 슬라이더로 과거 시점을 되돌려 볼 수 있습니다. 재생이 끝에 도달하면 자동으로 LIVE로 돌아갑니다. |
 | 라인 분석 | 처리량(JPH), 평균 리드타임, 직행률, 최근 10분 NG율, 최다 결함, 공정별 체류시간을 실시간으로 계산하고 병목 공정을 표시합니다. |
@@ -137,6 +137,7 @@ Assets/
     TwinOptions.cs     실행 인자, ws → http 주소 변환, 표현 모드, 캡처 폴더
     VehicleAppearance.cs  공정 → 조립 단계, VIN → 도장색·차종
     TrackPath.cs       컨베이어 경로 보간
+    VehicleSpacing.cs  차량 최소 간격 유지(겹침 방지)
   Scripts/Runtime/   SmartFactory.Twin (MonoBehaviour)
     MeshKit.cs / CarMeshFactory.cs  절차적 메시 (차체 단면 로프트, 휠, 유리)
     TwinMaterials.cs / TwinTextures.cs / CarLook.cs / SceneryLook.cs  URP 머티리얼, 절차적 텍스처
@@ -164,7 +165,7 @@ dotnet test "unity-twin\Tests~\TwinCore.Tests"
 - STOMP 프레임 처리와 TwinState 상태 전이(NG → 수리 → OK, 알람 해제)
 - 데모 시나리오 결정성(프레임레이트와 무관하게 같은 결과)
 - `FactoryLayout`과 `backend/core-api` 마이그레이션 SQL의 구역·설비 좌표 일치
-- 스냅샷/델타 적용, seq 갭 감지와 catch-up, 중복·역순 프레임 무시, STALE 판정
+- 스냅샷/델타 적용, seq 갭 감지와 catch-up, 중복·역순 프레임 무시, STALE 판정, 차량 최소 간격(합류·추종 시 겹침 방지)
 - 타임라인 리플레이(배속, 탐색, LIVE 복귀), 라인 분석·OEE, 원인 진단, What-if, 히트맵 감쇠
 - 차량 외관(공정 → 조립 단계, VIN별 도장색·차종 고정), 컨베이어 경로 보간, `-twinVisual`·`-twinCapture` 인자 파싱
 

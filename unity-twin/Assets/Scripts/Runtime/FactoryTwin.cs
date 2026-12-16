@@ -26,6 +26,8 @@ namespace SmartFactory.Twin
         public string username = "operator";
 
         private readonly Dictionary<string, VehicleMarker> vehicles = new Dictionary<string, VehicleMarker>();
+        private readonly VehicleSpacing spacing = new VehicleSpacing();
+        private readonly List<VehicleMarker> moving = new List<VehicleMarker>();
         private Dictionary<string, EquipmentMarker> equipments;
         private Transform vehicleRoot;
         private StompClient stomp;
@@ -137,7 +139,7 @@ namespace SmartFactory.Twin
             Sequencer = new DeltaSequencer(SyncAdapter.ApplyFrame);
 
             TwinVisuals.Realistic = Options.Visual == VisualStyle.Realistic;
-            if (!string.IsNullOrEmpty(Options.CaptureDir)) Options.Mode = FeedMode.Demo;
+            if (!string.IsNullOrEmpty(Options.CaptureDir) && Options.Mode == FeedMode.Auto) Options.Mode = FeedMode.Demo;
             equipments = TwinVisuals.Realistic ? FactoryScenery.Build(transform, scale) : FactoryBuilder.Build(transform, scale);
             vehicleRoot = new GameObject("Vehicles").transform;
             vehicleRoot.SetParent(transform, false);
@@ -189,6 +191,8 @@ namespace SmartFactory.Twin
             var repair = FactoryLayout.FindZone("Z-REPAIR");
             var focus = FactoryBuilder.ToWorld(insp.CenterX, (FactoryLayout.LineY + repair.CenterY) / 2f, scale);
             rig.Configure(FactoryLayout.Width * scale, FactoryLayout.Depth * scale, focus);
+            var v = Options.View;
+            if (v != null) rig.SetView(new Vector3(v[0], v[1], v[2]) * scale, v[3], v[4], v[5] * scale);
         }
 
         private void Update()
@@ -213,6 +217,7 @@ namespace SmartFactory.Twin
             Timeline.AdvanceReplay(Time.unscaledDeltaTime);
             UpdateHeatmap();
             UpdateVisuals();
+            MoveVehicles(Time.deltaTime);
             LogLiveCounts();
 
             if (!DemoActive && Rest.LoggedIn && now >= nextKpi)
@@ -336,6 +341,46 @@ namespace SmartFactory.Twin
                 kv.Value.SetStale(State.IsStale(e, t));
                 var oee = Analytics.Oee(kv.Key, t);
                 kv.Value.SetExtra(oee.Availability > 0 ? $"OEE {oee.Oee * 100:0}%" : null);
+            }
+        }
+
+        private void MoveVehicles(float dt)
+        {
+            spacing.Gap = VehicleSpacing.DefaultGap * scale;
+            spacing.Clear();
+            moving.Clear();
+            foreach (var marker in vehicles.Values)
+            {
+                if (marker == null) continue;
+                var p = marker.Position;
+                spacing.Add(p.x, p.z, !marker.Stale);
+                moving.Add(marker);
+            }
+            float teleport = VehicleSpacing.TeleportDistance * scale;
+            for (int i = 0; i < moving.Count; i++)
+            {
+                var marker = moving[i];
+                var p = marker.Position;
+                var target = marker.Target;
+                float far = new Vector2(target.x - p.x, target.z - p.z).magnitude;
+                if (far > teleport && spacing.IsFree(i, target.x, target.z))
+                {
+                    spacing.Place(i, target.x, target.z);
+                    marker.Teleport(target);
+                    continue;
+                }
+                var next = marker.Propose(dt);
+                bool reached;
+                if (marker.Stale || marker.Released)
+                {
+                    spacing.Place(i, next.x, next.z);
+                    reached = true;
+                }
+                else
+                {
+                    reached = spacing.Step(i, next.x, next.z);
+                }
+                marker.Commit(new Vector3(spacing.X(i), next.y, spacing.Y(i)), !reached, dt);
             }
         }
 

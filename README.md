@@ -38,24 +38,24 @@
 ![Grafana 모니터링](docs/screenshots/05-grafana-monitoring.png)
 
 ## 3. Unity 3D 디지털 트윈 실행 화면
-Windows 플레이어 빌드(1920×1080)를 내장 데모 시나리오로 실행한 화면입니다. 차량은 차간 간격을 유지하며 겹치지 않고, 검사 NG 차량은 리프트 기둥을 피해 일방향 수리 루프(하강 → 수리 → 상승 → 라인 복귀)로 이동합니다.
+Windows 플레이어 빌드(1920×1080)를 실사 시각화로 띄우고, 백엔드 스택·시뮬레이터에 LIVE 모드(JWT 로그인, 스냅샷 + seq 델타 동기화)로 접속해 캡처한 화면입니다. 차량은 차간 간격을 유지하며 겹치지 않고, 검사 NG 차량은 리프트 기둥을 피해 일방향 수리 루프(하강 → 수리 → 상승 → 라인 복귀)로 이동한 뒤 라인 차량에 양보하며 재합류합니다.
 
-**시연 영상 (95초)** - 공장 전경 → 검사·수리 구역 근접과 체류 히트맵 → 원인 진단 → What-if 시뮬레이션 순서로 화면을 조작하는 모습
+**시연 영상 (95초)** - LIVE 모드에서 검사 게이트·수리 구역 앞을 지나는 실시간 차량 흐름, NG 판정 표시, 라인 성과·병목·품질 KPI·알람이 갱신되는 모습
 
-https://github.com/user-attachments/assets/5584430d-b5f8-420d-95d2-8a5ae3cb7218
+https://github.com/user-attachments/assets/b2d3aad0-63fb-4c06-a840-020b157c9a9e
 
 > 영상이 재생되지 않으면 [docs/screenshots/demo.mp4](docs/screenshots/demo.mp4)를 내려받아 확인하세요.
 
 **공장 전경과 라인 분석** - 차체·도장·의장·검사·수리 구역의 차량 위치, 설비 RUN/STOP/ALARM/STALE 램프, 품질 KPI, 라인 처리량(JPH)·병목 구역, 2인 승인 설비 명령 패널, 타임라인
 ![Unity 3D 디지털 트윈 - 공장 전경과 라인 분석](docs/screenshots/04-unity-digital-twin.png)
 
-**체류 히트맵** - 검사·수리 구역 근접 시점에서 차량이 오래 머무는 위치를 노란 글로우로 표시하고, NG 차량(빨강)이 일방향 수리 경로로 하강
+**체류 히트맵** - 최근 2분간 차량이 오래 머문 라인 구간을 바닥 글로우(보라 → 주황)로 표시
 ![Unity 3D 디지털 트윈 - 체류 히트맵](docs/screenshots/04b-unity-twin-heatmap.png)
 
-**원인 진단과 검사 NG** - 선택 설비의 정지 원인을 WIP·BOTTLENECK·STARVED·SELF 등의 점수로 진단하고, 검사 NG 차량이 수리 구역 경로로 우회
+**원인 진단과 검사 NG** - 최근 알람 설비의 정지 원인을 BLOCKED·SELF 등의 점수로 진단하고, 검사 게이트를 나온 NG 차량이 빨간 수리 리프트 쪽으로 하강
 ![Unity 3D 디지털 트윈 - 원인 진단과 검사 NG](docs/screenshots/04c-unity-twin-inspection-ng.png)
 
-**What-if 시뮬레이션** - 검사 사이클을 12.0초에서 6.4초로 줄였을 때 처리량(244.4→301.1 JPH), 리드타임(2m58s→1m34s), 병목 이동(Z-INSP→Z-BODY)을 이산사건 시뮬레이션으로 예측
+**What-if 시뮬레이션** - 현재 LIVE 라인으로 기준선을 잡고 검사 사이클(41.6초→9.8초)·공정 버퍼(2→3)를 바꿨을 때 처리량·리드타임·WIP·병목(Z-TRIM 유지)을 이산사건 시뮬레이션으로 비교
 ![Unity 3D 디지털 트윈 - What-if 시뮬레이션](docs/screenshots/04d-unity-twin-whatif.png)
 
 [unity-twin](unity-twin/README.md)은 씬·프리팹 없이 공장 전체를 코드로 생성하는 Unity 2022.3 프로젝트입니다. core-api의 트윈 동기화 API(스냅샷 + seq 델타, 갭 catch-up, 410 재동기화)에 JWT로 접속해 차량, 설비 램프·OEE·STALE, 알람, 구역별 집계를 3D로 표시합니다. 타임라인 리플레이, 라인 분석·병목, 원인 진단, What-if 이산사건 시뮬레이션, 체류 히트맵, 2인 승인 설비 명령을 제공하고, 서버가 없으면 내장 데모 시나리오로 자동 전환됩니다. Windows 플레이어 빌드와 LIVE 델타 동기화를 실제로 확인했습니다.
@@ -148,7 +148,7 @@ flowchart LR
 | `backend/eai-hub` | Spring Integration: XML 파일 아카이브, ERP 송신(재시도/DLQ), ERP 작업지시 XML 인바운드 수신(API Key), Mock ERP |
 | `backend/batch-monitor` | Spring Batch + Quartz 일일·주간 점검, 파티션 생성 |
 | `backend/simulator` | 리더·검사 단말(Netty 클라이언트), PLC(Modbus 슬레이브), 차량 이동(NG 시 수리 우회) 시뮬레이션 |
-| `unity-twin` | Unity 3D 디지털트윈(스냅샷+델타 동기화, 데이터 품질·STALE, 타임라인 리플레이, 라인 분석·OEE, 원인 진단, What-if, 히트맵, 2인 승인 명령, 오프라인 데모 / Core 테스트 53개, Unity 2022.3 Windows 빌드·LIVE 실행 확인) |
+| `unity-twin` | Unity 3D 디지털트윈(스냅샷+델타 동기화, 데이터 품질·STALE, 타임라인 리플레이, 라인 분석·OEE, 원인 진단, What-if, 히트맵, 2인 승인 명령, 오프라인 데모 / Core 테스트 81개, Unity 2022.3 Windows 빌드·LIVE 실행 확인) |
 | `frontend` | React 19 + Next.js 운영 콘솔: BFF(httpOnly 세션), 실시간 엔진(프레임 병합·STOMP↔Polling 자동 전환·데이터 나이), OpenLayers 2D 맵·시점 재생, R3F 3D 트윈, 태그 배터리 예측, 인터페이스 관제, ISA-18.2 알람 센터, 관제 벽·현장 단말(오프라인 대기열), 백엔드 없이 도는 데모 모드 ([frontend/README](frontend/README.md)) |
 | `infra` | Docker Compose, Prometheus 알람 규칙, Alertmanager, Grafana 대시보드 |
 
@@ -240,7 +240,7 @@ cd backend; .\gradlew.bat build; cd ..
 - Grafana: http://localhost:3000 (`GRAFANA_USER`/`GRAFANA_PASSWORD`) → SmartFactory / SmartFactory Overview
 - 점검 수동 실행: `Invoke-RestMethod -Method Post 'http://localhost:8082/api/inspections/run?type=DAILY'` (주간: `type=WEEKLY`)
 - Alertmanager: http://localhost:9093 (발생 알람은 core-api 알람 목록에 `PROMETHEUS`로 등록)
-- 시뮬레이터 검사 시나리오: `app.simulator.ng-probability`(기본 0.3), `terminal-id`(PDA-01), `judge-delay-ticks`, `repair-ticks` (차량은 8m 간격을 유지하고, NG 차량은 검사 스테이션에서 수리 리프트로 곧게 내려가 1대씩 수리받은 뒤 복귀 차선(x=308)으로 올라와 검사 앞 라인에 합류)
+- 시뮬레이터 검사 시나리오: `app.simulator.ng-probability`(기본 0.3), `terminal-id`(PDA-01), `judge-delay-ticks`, `repair-ticks` (차량은 8m 간격을 유지하고, NG 차량은 검사 스테이션에서 수리 리프트로 곧게 내려가 1대씩 수리받은 뒤 복귀 차선(x=308)으로 올라와 검사 앞 라인에 합류. 합류 차량은 정지선(x=300)을 이미 지난 본선 차량이 합류 지점을 통과할 때까지 대기 지점에서 기다리고, 그동안 뒤따르는 본선 차량은 정지선에서 멈춰 교착 없이 번갈아 진행)
 - ERP 장애 모의: `Invoke-RestMethod -Method Put 'http://localhost:8081/mock/erp/fail-rate?value=1.0'`
 - ERP 작업지시 수신(인바운드) 모의: `Invoke-RestMethod -Method Post 'http://localhost:8081/mock/erp/push-work-order?count=3'` → eai-hub 가 XML 검증 후 MQ → core-api 가 MES 작업지시 등록 (인증 키: `infra\.env`의 `EAI_INBOUND_KEY`)
 
